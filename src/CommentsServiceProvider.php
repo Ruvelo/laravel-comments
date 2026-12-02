@@ -6,6 +6,7 @@ namespace Ruvelo\Comments;
 
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
+use Ruvelo\Comments\Console\ModerateCommand;
 use Ruvelo\Comments\Markdown\Renderer;
 
 class CommentsServiceProvider extends ServiceProvider
@@ -33,6 +34,8 @@ class CommentsServiceProvider extends ServiceProvider
         }
 
         if ($this->app->runningInConsole()) {
+            $this->commands([ModerateCommand::class]);
+
             $this->publishes([
                 __DIR__.'/../config/comments.php' => config_path('comments.php'),
             ], 'comments-config');

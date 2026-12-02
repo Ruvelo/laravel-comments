@@ -69,3 +69,30 @@ jobs:
 
       - name: Run tests
         run: vendor/bin/phpunit
+
+  filament:
+    # The optional Filament integration, against the current Filament.
+    name: Filament ${{ matrix.filament }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        filament: ['4.*', '5.*']
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite, mbstring, intl
+          coverage: none
+
+      - name: Install dependencies
+        run: composer require --dev "filament/filament:${{ matrix.filament }}" -W --prefer-dist --no-interaction --no-progress
+
+      - name: Static analysis
+        run: vendor/bin/phpstan analyse -c phpstan-filament.neon.dist --memory-limit=1G --no-progress
+
+      - name: Run tests
+        run: vendor/bin/phpunit tests/Filament

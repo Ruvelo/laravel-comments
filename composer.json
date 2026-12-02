@@ -1,13 +1,16 @@
 {
     "name": "ruvelo/laravel-comments",
-    "description": "Free, polished comments for any Eloquent model: threads, Markdown, reactions, mentions and moderation. Blade or JSON, no Livewire required.",
+    "description": "Free, polished comments for any Eloquent model: threads, Markdown, reactions, @mentions that notify, spam protection and moderation. Blade or JSON, no Livewire required.",
     "keywords": [
         "laravel",
         "comments",
         "threads",
         "markdown",
         "reactions",
+        "mentions",
         "moderation",
+        "spam",
+        "akismet",
         "eloquent"
     ],
     "license": "MIT",
@@ -29,7 +32,12 @@
         "larastan/larastan": "^3.13",
         "laravel/pint": "^1.32",
         "orchestra/testbench": "^10.0|^11.0",
-        "phpunit/phpunit": "^11.5|^12.0"
+        "phpunit/phpunit": "^11.5|^12.0",
+        "ruvelo/laravel-inbox": "^1.1"
+    },
+    "suggest": {
+        "ruvelo/laravel-inbox": "Show comment, reply and mention notifications in an in-app inbox and bell, with per-type preferences (^1.1)",
+        "filament/filament": "Moderate comments from a Filament panel with CommentsPlugin (^4.0|^5.0)"
     },
     "autoload": {
         "psr-4": {

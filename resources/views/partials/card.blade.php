@@ -10,7 +10,7 @@
         </div>
     </article>
 @else
-    <article class="comments-comment {{ $comment->isPending() ? 'is-pending' : '' }}" data-comments-card
+    <article class="comments-comment {{ $comment->isHeld() ? 'is-pending' : '' }}" data-comments-card
              @if ($ctx->canUpdate($comment)) data-comments-source="{{ $comment->body }}" @endif>
         @include('comments::partials.avatar', ['url' => $comment->authorAvatarUrl(), 'initials' => $comment->authorInitials()])
         <div>
@@ -20,7 +20,7 @@
                 @if ($comment->isEdited())
                     <span title="Edited {{ $comment->edited_at?->diffForHumans() }}">· edited</span>
                 @endif
-                @if ($comment->isPending())
+                @if ($comment->isHeld())
                     <span class="comments-chip comments-chip--pending">Waiting for approval</span>
                 @endif
             </header>

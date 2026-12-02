@@ -6,7 +6,10 @@ namespace Ruvelo\Comments\View;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Route;
 use Ruvelo\Comments\Comments;
+use Ruvelo\Comments\Contracts\SearchesMentions;
+use Ruvelo\Comments\Markdown\Renderer;
 use Ruvelo\Comments\Models\Comment;
 use Ruvelo\Comments\Support\Commentables;
 
@@ -31,6 +34,9 @@ final class ThreadContext
 
     public readonly int $maxDepth;
 
+    /** Whether the form suggests people as you type `@`. */
+    public readonly bool $mentionSuggestions;
+
     public function __construct(
         public readonly Model $commentable,
         public readonly ?Authenticatable $viewer,
@@ -42,6 +48,9 @@ final class ThreadContext
         $this->canModerate = Comments::canModerate($viewer);
         $this->reactions = Comments::reactions();
         $this->maxDepth = Comments::maxDepth();
+        $this->mentionSuggestions = (bool) config('comments.mentions.autocomplete', true)
+            && Route::has('comments.mentions')
+            && app(Renderer::class)->resolver() instanceof SearchesMentions;
     }
 
     public static function for(Model $commentable, ?Authenticatable $viewer, ?string $sort = null): self

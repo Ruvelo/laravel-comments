@@ -80,7 +80,12 @@ final class CommentFactory extends Factory
 
     public function pending(): self
     {
-        return $this->state(fn () => ['approved_at' => null]);
+        return $this->state(fn () => ['approved_at' => null, 'status' => Comment::PENDING]);
+    }
+
+    public function spam(string $reason = 'Spam'): self
+    {
+        return $this->state(fn () => ['approved_at' => null, 'status' => Comment::SPAM, 'status_reason' => $reason]);
     }
 
     public function edited(): self

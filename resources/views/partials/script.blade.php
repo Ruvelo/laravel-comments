@@ -159,6 +159,100 @@
             }
         });
 
+        // --- @mention suggestions -------------------------------------------
+        let suggest = null; // { textarea, list, items, active, start, timer, query }
+        const closeSuggest = () => {
+            if (!suggest) return;
+            clearTimeout(suggest.timer);
+            suggest.list?.remove();
+            suggest.textarea.removeAttribute('aria-activedescendant');
+            suggest.textarea.setAttribute('aria-expanded', 'false');
+            suggest = null;
+        };
+        const mentionAt = (textarea) => {
+            const before = textarea.value.slice(0, textarea.selectionStart);
+            const match = before.match(/(^|[^\w@])@([A-Za-z0-9_][A-Za-z0-9_.\-]{0,29})$/);
+            return match ? { query: match[2], start: before.length - match[2].length - 1 } : null;
+        };
+        const pick = (index) => {
+            const person = suggest?.items[index];
+            if (!person) return;
+            const { textarea, start } = suggest;
+            const end = textarea.selectionStart;
+            const insert = '@' + person.handle + ' ';
+            textarea.value = textarea.value.slice(0, start) + insert + textarea.value.slice(end);
+            textarea.setSelectionRange(start + insert.length, start + insert.length);
+            closeSuggest();
+            textarea.focus();
+        };
+        const highlight = (index) => {
+            suggest.active = (index + suggest.items.length) % suggest.items.length;
+            suggest.list.querySelectorAll('li').forEach((li, i) => li.setAttribute('aria-selected', String(i === suggest.active)));
+            suggest.textarea.setAttribute('aria-activedescendant', suggest.list.id + '-' + suggest.active);
+        };
+        const showSuggest = (textarea, items, start) => {
+            const form = textarea.closest('form');
+            const list = suggest?.list || document.createElement('ul');
+            list.className = 'comments-suggest';
+            list.id = textarea.id + '-mentions';
+            list.setAttribute('role', 'listbox');
+            list.setAttribute('aria-label', 'People to mention');
+            list.replaceChildren(...items.map((person, i) => {
+                const li = document.createElement('li');
+                li.id = list.id + '-' + i;
+                li.setAttribute('role', 'option');
+                const avatar = document.createElement(person.avatar_url ? 'img' : 'span');
+                avatar.className = 'comments-avatar';
+                if (person.avatar_url) { avatar.src = person.avatar_url; avatar.alt = ''; }
+                else avatar.textContent = (person.name || person.handle).split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase();
+                const name = document.createElement('span');
+                name.textContent = person.name;
+                const handle = document.createElement('small');
+                handle.textContent = '@' + person.handle;
+                li.append(avatar, name, handle);
+                li.addEventListener('mousedown', (event) => { event.preventDefault(); pick(i); });
+                return li;
+            }));
+            list.style.top = (textarea.getBoundingClientRect().bottom - form.getBoundingClientRect().top + 4) + 'px';
+            if (!list.isConnected) form.append(list);
+            textarea.setAttribute('aria-controls', list.id);
+            textarea.setAttribute('aria-expanded', 'true');
+            suggest = { ...(suggest || {}), textarea, list, items, start, active: 0 };
+            highlight(0);
+        };
+
+        document.addEventListener('input', (event) => {
+            const textarea = event.target;
+            const root = textarea.matches?.('textarea') && textarea.closest('[data-comments-mentions]');
+            if (!root) return;
+            const at = mentionAt(textarea);
+            if (!at) { closeSuggest(); return; }
+            textarea.setAttribute('aria-autocomplete', 'list');
+            if (suggest && suggest.textarea !== textarea) closeSuggest();
+            clearTimeout(suggest?.timer);
+            const timer = setTimeout(async () => {
+                try {
+                    const url = new URL(root.dataset.commentsMentions, location.href);
+                    url.searchParams.set('q', at.query);
+                    const response = await fetch(url, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' });
+                    const data = response.ok ? await response.json() : { data: [] };
+                    if (document.activeElement !== textarea || mentionAt(textarea)?.query !== at.query) return;
+                    (data.data || []).length ? showSuggest(textarea, data.data, at.start) : closeSuggest();
+                } catch { closeSuggest(); }
+            }, 150);
+            suggest = suggest && suggest.textarea === textarea ? { ...suggest, timer } : { textarea, list: null, items: [], timer, start: at.start, active: 0 };
+        });
+
+        document.addEventListener('keydown', (event) => {
+            if (!suggest || event.target !== suggest.textarea || !suggest.items.length) return;
+            const keys = { ArrowDown: () => highlight(suggest.active + 1), ArrowUp: () => highlight(suggest.active - 1), Enter: () => pick(suggest.active), Tab: () => pick(suggest.active), Escape: closeSuggest };
+            if (!keys[event.key] || event.metaKey || event.ctrlKey) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            keys[event.key]();
+        }, true);
+        document.addEventListener('focusout', (event) => { if (suggest && event.target === suggest.textarea) closeSuggest(); });
+
         // --- Submitting -----------------------------------------------------
         const done = {
             create(form, data, root) {

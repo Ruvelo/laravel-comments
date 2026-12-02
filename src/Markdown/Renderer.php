@@ -33,6 +33,8 @@ class Renderer
 
     private ?MarkdownConverter $converter = null;
 
+    private ?MentionResolver $override = null;
+
     /** @var array<string, Model> */
     private array $people = [];
 
@@ -63,8 +65,21 @@ class Renderer
         $this->converter = null;
     }
 
+    /**
+     * Use this resolver instead of comments.mentions.resolver; null goes
+     * back to the config.
+     */
+    public function useResolver(?MentionResolver $resolver): void
+    {
+        $this->override = $resolver;
+    }
+
     public function resolver(): ?MentionResolver
     {
+        if ($this->override !== null) {
+            return $this->override;
+        }
+
         $resolver = config('comments.mentions.resolver');
 
         if ($resolver === null || $resolver === '') {
