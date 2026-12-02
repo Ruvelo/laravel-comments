@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- CI tests PHP 8.5 too, and runs weekly; Dependabot opens one grouped pull request per ecosystem a month.
+
 ## [1.1.0] - 2026-10-08
 
 ### Added

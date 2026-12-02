@@ -72,8 +72,11 @@ Add `use HasComments;` to a model, register it in `config/comments.php`, and dro
 
 ## Requirements
 
-- PHP 8.3+
-- Laravel 12 or 13
+| Laravel | PHP | Tested in CI |
+|---|---|---|
+| 12 (12.4.1+) | 8.3, 8.4, 8.5 | yes |
+| 13 | 8.3, 8.4, 8.5 | yes |
+
 - Any database Laravel supports (tested on SQLite)
 
 ## Getting started
