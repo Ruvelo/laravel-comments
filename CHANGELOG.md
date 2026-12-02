@@ -6,9 +6,32 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+Run `php artisan migrate` after updating: one new, additive migration. See "Upgrading" in the README.
+
+### Added
+
+- Mentions are stored in a new `ruvelo_comment_mentions` table and kept in step on edit: `$comment->mentions`, the `Comment::mentioning($user)` scope.
+- Mentions link through a URL pattern (`mentions.url`, with `{id}` and `{handle}`) as well as a route.
+- `Comments::resolveMentionsUsing()`: resolve mentions with closures instead of a class.
+- @mention autocomplete in the thread's form, backed by `GET /comments/mentions?q=` (`mentions.autocomplete`), for resolvers implementing the new `SearchesMentions` contract. `ColumnResolver` does.
+- Notification payloads carry `icon`, `actor`, `kind`, `commentable_type` and `commentable_id`, so comments, replies and mentions look distinct in ruvelo/laravel-inbox. Icons are configurable (`notifications.icons`).
+- Opting out of comment notifications: a `wantsCommentNotification()` method on the notifiable, or `Comments::notifyUsing()`. With ruvelo/laravel-inbox installed, its per-type preferences apply too.
+- `notifications.replies` to stop telling authors about replies, and `notifications.classes` to swap in your own notification classes.
+- Spam protection: a minimum time-to-submit (`min_seconds`, 3 by default) through an encrypted form timestamp, a per-IP rate limit (`rate_limit.ip_max`, 20 a minute), and a link limit (`max_links`, off) that holds or rejects.
+- Pluggable spam checkers (`spam.checkers`, the `SpamChecker` contract and `Verdict` enum), and a bundled Akismet checker using its comment-check API (`spam.akismet`, off by default).
+- A spam status: flagged comments are held in a new Spam tab of the moderation page, with their reason. New `status` and `status_reason` columns; `Comment::spam()` scope, `isSpam()`, `isHeld()`, `moderationStatus()`; `status` in the JSON API.
+- `Comments::markAsSpam()` and `Comments::reject()`, `POST /comments/{id}/spam` and `POST /comments/{id}/reject`, and Spam buttons on the moderation page.
+- `php artisan comments:moderate` to list the queue and approve, mark as spam or reject from the terminal.
+- An optional Filament (4 or 5) resource for the moderation queue: `Ruvelo\Comments\Filament\CommentsPlugin`.
+- `CommentMarkedAsSpam` event; `PostedTooQuickly` and `SpamDetected` exceptions; `Comment::factory()->spam()`.
+- `Comments::post()` takes an optional `request:` to run the link limit and spam checkers from your own code.
+- ruvelo/laravel-inbox and filament/filament as suggested packages.
+
 ### Changed
 
-- CI tests PHP 8.5 too, and runs weekly; Dependabot opens one grouped pull request per ecosystem a month.
+- Moderators skip the honeypot and rate limits.
+- Replying to a comment held as spam is refused, as for pending comments.
+- CI tests PHP 8.5 too, and runs weekly; Dependabot opens one grouped pull request per ecosystem a month. A new CI job tests the Filament integration against Filament 4 and 5.
 
 ## [1.1.0] - 2026-10-08
 

@@ -21,6 +21,7 @@ Route::group([
     Route::middleware(EnsureSignedIn::class)->group(function () {
         Route::post('threads/{type}/{id}', [CommentController::class, 'store'])->name('store');
         Route::post('preview', [CommentController::class, 'preview'])->name('preview');
+        Route::get('mentions', [CommentController::class, 'mentions'])->middleware('throttle:60,1')->name('mentions');
         Route::patch('{commentId}', [CommentController::class, 'update'])->whereNumber('commentId')->name('update');
         Route::delete('{commentId}', [CommentController::class, 'destroy'])->whereNumber('commentId')->name('destroy');
         Route::post('{commentId}/reactions', [CommentController::class, 'react'])->whereNumber('commentId')->name('react');
@@ -28,5 +29,7 @@ Route::group([
         Route::get('moderation/{status?}', [ModerationController::class, 'index'])
             ->whereIn('status', array_keys(ModerationController::STATUSES))->name('moderation');
         Route::post('{commentId}/approve', [ModerationController::class, 'approve'])->whereNumber('commentId')->name('approve');
+        Route::post('{commentId}/spam', [ModerationController::class, 'spam'])->whereNumber('commentId')->name('spam');
+        Route::post('{commentId}/reject', [ModerationController::class, 'reject'])->whereNumber('commentId')->name('reject');
     });
 });

@@ -16,6 +16,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Ruvelo\Comments\Contracts\CommentAuthor;
 use Ruvelo\Comments\Database\Factories\CommentFactory;
+use Ruvelo\Comments\Support\Schema;
 
 /**
  * One comment. Write through Ruvelo\Comments\Comments, which keeps the
@@ -33,6 +34,8 @@ use Ruvelo\Comments\Database\Factories\CommentFactory;
  * @property string $html
  * @property Carbon|null $edited_at
  * @property Carbon|null $approved_at
+ * @property string|null $status pending, approved or spam; null on rows from before 1.2 (go by approved_at)
+ * @property string|null $status_reason Why a comment was held, e.g. "Akismet" or "Too many links"
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property Carbon|null $deleted_at
@@ -40,9 +43,16 @@ use Ruvelo\Comments\Database\Factories\CommentFactory;
  * @property-read Model|null $commentable
  * @property-read Collection<int, Comment> $replies
  * @property-read Collection<int, Reaction> $reactions
+ * @property-read Collection<int, Mention> $mentions
  */
 class Comment extends Model
 {
+    public const PENDING = 'pending';
+
+    public const APPROVED = 'approved';
+
+    public const SPAM = 'spam';
+
     /** @use HasFactory<CommentFactory> */
     use HasFactory;
 
@@ -61,6 +71,17 @@ class Comment extends Model
             'edited_at' => 'datetime',
             'approved_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // The foreign key cascades too; this covers connections without
+        // foreign key checks (SQLite unless they're turned on).
+        static::forceDeleted(function (Comment $comment): void {
+            if (Schema::hasMentions()) {
+                Mention::query()->where('comment_id', $comment->id)->delete();
+            }
+        });
     }
 
     protected static function newFactory(): CommentFactory
@@ -117,6 +138,16 @@ class Comment extends Model
     }
 
     /**
+     * The people this comment @mentions.
+     *
+     * @return HasMany<Mention, $this>
+     */
+    public function mentions(): HasMany
+    {
+        return $this->hasMany(Mention::class)->oldest('id');
+    }
+
+    /**
      * @param  Builder<static>  $query
      */
     public function scopeApproved(Builder $query): void
@@ -129,7 +160,43 @@ class Comment extends Model
      */
     public function scopePending(Builder $query): void
     {
-        $query->whereNull('approved_at');
+        $query->whereNull($query->qualifyColumn('approved_at'));
+
+        if (! Schema::hasStatus()) {
+            return;
+        }
+
+        $query->where(fn (Builder $status) => $status
+            ->whereNull($query->qualifyColumn('status'))
+            ->orWhere($query->qualifyColumn('status'), '!=', self::SPAM));
+    }
+
+    /**
+     * Comments held as spam, by a spam checker or a moderator.
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeSpam(Builder $query): void
+    {
+        if (! Schema::hasStatus()) {
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
+
+        $query->whereNull($query->qualifyColumn('approved_at'))->where($query->qualifyColumn('status'), self::SPAM);
+    }
+
+    /**
+     * Comments that mention this person.
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeMentioning(Builder $query, Model $person): void
+    {
+        $query->whereHas('mentions', fn (Builder $mentions) => $mentions
+            ->where('mentioned_type', $person->getMorphClass())
+            ->where('mentioned_id', $person->getKey()));
     }
 
     /**
@@ -155,9 +222,37 @@ class Comment extends Model
         return $this->approved_at !== null;
     }
 
+    /**
+     * Waiting for a moderator. Spam is held too, but isn't pending.
+     */
     public function isPending(): bool
     {
+        return $this->approved_at === null && ! $this->isSpam();
+    }
+
+    public function isSpam(): bool
+    {
+        return $this->approved_at === null && $this->status === self::SPAM;
+    }
+
+    /**
+     * Not published: pending or spam.
+     */
+    public function isHeld(): bool
+    {
         return $this->approved_at === null;
+    }
+
+    /**
+     * pending, approved or spam, also for rows from before the status column.
+     */
+    public function moderationStatus(): string
+    {
+        return match (true) {
+            $this->approved_at !== null => self::APPROVED,
+            $this->status === self::SPAM => self::SPAM,
+            default => self::PENDING,
+        };
     }
 
     public function isEdited(): bool

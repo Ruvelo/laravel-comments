@@ -1,6 +1,8 @@
 <?php
 
 declare(strict_types=1);
+use Ruvelo\Comments\Notifications\CommentPosted;
+use Ruvelo\Comments\Notifications\MentionedInComment;
 
 return [
 
@@ -83,7 +85,9 @@ return [
     | With `require_approval`, new comments wait in the moderation queue
     | until someone who passes the `comments-moderate` gate approves them.
     | Their author still sees them, marked as waiting. Moderators' own
-    | comments are approved straight away.
+    | comments are approved straight away. Comments flagged as spam (see
+    | below) wait in the same queue, under Spam, whatever this says.
+    | `php artisan comments:moderate` works the queue from the terminal.
     |
     */
 
@@ -94,19 +98,52 @@ return [
     | Spam and abuse
     |--------------------------------------------------------------------------
     |
-    | Each author may post `rate_limit.max` comments every
-    | `rate_limit.minutes` through the routes (the PHP API is not limited).
-    | Set `max` to null to turn it off. `honeypot` names a hidden field that
-    | people never fill in; posts that fill it are quietly dropped.
+    | These guard the routes (the PHP API is only checked when you pass it
+    | a request). Moderators skip all of them.
+    |
+    | - `rate_limit`: each author may post `max` comments every `minutes`,
+    |   and each IP address `ip_max`. Null turns either off.
+    | - `honeypot` names a hidden field people never fill in; posts that
+    |   fill it are quietly dropped. Null turns it off.
+    | - `min_seconds`: the form carries an encrypted timestamp, and a post
+    |   sent faster than this after the form loaded is refused with a
+    |   "try again". Clients that don't send the field (SPAs, the JSON
+    |   API) skip the check. 0 turns it off.
+    | - `max_links`: a comment with more links than this is `hold` (sent
+    |   to the moderation queue) or `reject` (refused). Null turns it off.
+    | - `checkers`: classes implementing Ruvelo\Comments\Contracts\SpamChecker,
+    |   asked in order. Comments they call spam are held in the queue's
+    |   Spam tab, or dropped when the checker is sure (Verdict::Discard).
+    | - `akismet`: the bundled checker, off until you set a key. Get one at
+    |   https://akismet.com. `test` sends is_test=1 while you try it out.
     |
     */
 
     'rate_limit' => [
         'max' => 5,
         'minutes' => 1,
+        'ip_max' => 20,
     ],
 
     'honeypot' => 'website',
+
+    'min_seconds' => 3,
+
+    'max_links' => null,
+
+    'links_action' => 'hold', // hold | reject
+
+    'spam' => [
+        'checkers' => [],
+
+        'akismet' => [
+            'enabled' => (bool) env('COMMENTS_AKISMET', false),
+            'key' => env('AKISMET_KEY'),
+            'site' => env('AKISMET_SITE', env('APP_URL')),
+            'test' => (bool) env('AKISMET_TEST', false),
+            'timeout' => 5,
+        ],
+    ],
 
     /*
     |--------------------------------------------------------------------------
@@ -126,9 +163,17 @@ return [
     |--------------------------------------------------------------------------
     |
     | Set a resolver to turn `@handle` into a link to that person. The
-    | bundled ColumnResolver looks handles up in one column of your user
-    | model and links to `route` when set (plain text otherwise); implement Ruvelo\Comments\Contracts\MentionResolver for
-    | anything else. Null turns mentions off.
+    | bundled ColumnResolver looks handles up in `column` of `model` (your
+    | `users` auth provider's model by default), ignoring case. Mentions
+    | link to `route` (a route taking the person) or else `url`, a pattern
+    | with {id} and {handle} in it; with neither they show as plain text.
+    | Implement Ruvelo\Comments\Contracts\MentionResolver for anything
+    | else, or call Comments::resolveMentionsUsing() with closures. Null
+    | turns mentions off.
+    |
+    | `autocomplete` suggests people as you type `@` in the comment form,
+    | through GET {path}/mentions?q=…, for resolvers that can search (the
+    | ColumnResolver can). Only signed-in people who may comment can ask.
     |
     */
 
@@ -137,6 +182,8 @@ return [
         'model' => null, // defaults to your `users` auth provider's model
         'column' => 'username',
         'route' => null, // a route taking the user, e.g. 'profile.show'
+        'url' => null, // or a pattern, e.g. '/people/{handle}'
+        'autocomplete' => true,
     ],
 
     /*
@@ -146,15 +193,32 @@ return [
     |
     | Off by default. When on, new comments notify the commentable's owners
     | (through an optional commentNotifiables() method on the model) and,
-    | for replies, the parent comment's author. Mentioned people get their
-    | own notification. Each is a regular Laravel notification sent through
-    | `channels`.
+    | with `replies`, the parent comment's author. Mentioned people get
+    | their own notification instead. Each is a regular Laravel
+    | notification sent through `channels` (`database`, `mail`, or any
+    | other channel you use). Their database payload has the `title`,
+    | `body`, `url`, `icon` and `actor` keys ruvelo/laravel-inbox shows.
+    |
+    | People can opt out: give your user model a
+    | wantsCommentNotification($notification) method returning false, or
+    | register a check with Comments::notifyUsing(). With laravel-inbox
+    | installed, its per-type preferences apply as well.
+    |
+    | `icons` are what the inbox shows beside each kind (null shows the
+    | author's initials). `classes` swaps in your own notification
+    | classes; extend the package's ones to change only what you need.
     |
     */
 
     'notifications' => [
         'enabled' => (bool) env('COMMENTS_NOTIFICATIONS', false),
         'channels' => ['database'],
+        'replies' => true,
+        'icons' => ['comment' => '💬', 'reply' => '↩️', 'mention' => '@'],
+        'classes' => [
+            'comment' => CommentPosted::class,
+            'mention' => MentionedInComment::class,
+        ],
     ],
 
     /*
@@ -205,7 +269,8 @@ return [
     | Storage
     |--------------------------------------------------------------------------
     |
-    | Two tables: {prefix}comments and {prefix}comment_reactions. The default
+    | Three tables: {prefix}comments, {prefix}comment_reactions and
+    | {prefix}comment_mentions. The default
     | prefix keeps clear of the `comments` table many apps already have. Set
     | `run_migrations` to false if you publish the migration and run it
     | yourself.

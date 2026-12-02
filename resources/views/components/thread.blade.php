@@ -4,7 +4,8 @@
 @endonce
 
 <section {{ $attributes->class(['comments']) }} id="comments" aria-labelledby="comments-title"
-         data-comments data-comments-sort="{{ $ctx->sort }}" data-comments-preview="{{ route('comments.preview') }}">
+         data-comments data-comments-sort="{{ $ctx->sort }}" data-comments-preview="{{ route('comments.preview') }}"
+         @if ($ctx->canCreate && $ctx->mentionSuggestions) data-comments-mentions="{{ route('comments.mentions') }}" @endif>
     <header class="comments-head">
         <h2 class="comments-title" id="comments-title" data-comments-count>{{ match ($count) { 0 => 'No comments yet', 1 => '1 comment', default => number_format($count).' comments' } }}</h2>
         @if ($comments->total() > 1)

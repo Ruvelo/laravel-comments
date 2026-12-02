@@ -346,7 +346,7 @@ class HttpTest extends TestCase
 
         $this->assertSame([
             'id', 'parent_id', 'depth', 'author', 'body', 'html', 'created_at', 'edited_at',
-            'approved', 'deleted', 'url', 'reactions', 'can', 'replies',
+            'approved', 'status', 'deleted', 'url', 'reactions', 'can', 'replies',
         ], array_keys($response->json('data.0')));
 
         $this->app['auth']->forgetGuards();

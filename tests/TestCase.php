@@ -14,6 +14,7 @@ use Ruvelo\Comments\Comments;
 use Ruvelo\Comments\CommentsServiceProvider;
 use Ruvelo\Comments\Markdown\Renderer;
 use Ruvelo\Comments\Models\Comment;
+use Ruvelo\Comments\Notifications\Notifier;
 use Ruvelo\Comments\Tests\Fixtures\Post;
 use Ruvelo\Comments\Tests\Fixtures\User;
 
@@ -75,6 +76,7 @@ abstract class TestCase extends Orchestra
 
         app('view')->addLocation(__DIR__.'/Fixtures/views');
         app(Renderer::class)->reset();
+        Notifier::$filter = null;
     }
 
     protected function user(string $name = 'Ada Lovelace', array $attributes = []): User

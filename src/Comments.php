@@ -4,16 +4,22 @@ declare(strict_types=1);
 
 namespace Ruvelo\Comments;
 
+use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\Request;
+use Illuminate\Notifications\Notification;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
+use Ruvelo\Comments\Contracts\CommentAuthor;
+use Ruvelo\Comments\Contracts\SearchesMentions;
 use Ruvelo\Comments\Events\CommentApproved;
 use Ruvelo\Comments\Events\CommentDeleted;
+use Ruvelo\Comments\Events\CommentMarkedAsSpam;
 use Ruvelo\Comments\Events\CommentPosted;
 use Ruvelo\Comments\Events\CommentUpdated;
 use Ruvelo\Comments\Events\ReactionToggled;
@@ -23,11 +29,17 @@ use Ruvelo\Comments\Exceptions\InvalidParent;
 use Ruvelo\Comments\Exceptions\InvalidReaction;
 use Ruvelo\Comments\Exceptions\NotAllowed;
 use Ruvelo\Comments\Exceptions\NotCommentable;
+use Ruvelo\Comments\Exceptions\SpamDetected;
 use Ruvelo\Comments\Markdown\Renderer;
+use Ruvelo\Comments\Mentions\CallbackResolver;
 use Ruvelo\Comments\Models\Comment;
+use Ruvelo\Comments\Models\Mention;
 use Ruvelo\Comments\Models\Reaction;
 use Ruvelo\Comments\Notifications\Notifier;
+use Ruvelo\Comments\Spam\Guard;
+use Ruvelo\Comments\Spam\Verdict;
 use Ruvelo\Comments\Support\Commentables;
+use Ruvelo\Comments\Support\Schema;
 use Ruvelo\Comments\Support\Thread;
 
 /**
@@ -82,12 +94,18 @@ final class Comments
      * Post a comment, or a reply when $parent is given. Replies deeper than
      * comments.max_depth join the deepest allowed level instead.
      *
+     * Pass the request to run the content checks the routes run: the link
+     * limit and the spam checkers (comments.spam). A comment they flag is
+     * held as spam; one they're sure about throws SpamDetected. Moderators
+     * skip the checks.
+     *
      * @throws NotCommentable
      * @throws CommentingClosed
      * @throws InvalidComment
      * @throws InvalidParent
+     * @throws SpamDetected
      */
-    public static function post(Model $commentable, Model $author, string $markdown, Comment|int|null $parent = null): Comment
+    public static function post(Model $commentable, Model $author, string $markdown, Comment|int|null $parent = null, ?Request $request = null): Comment
     {
         if (! Commentables::isCommentable($commentable::class)) {
             throw new NotCommentable($commentable::class);
@@ -101,8 +119,8 @@ final class Comments
         $parent = self::parentFor($commentable, $parent);
         $rendered = app(Renderer::class)->render($body);
 
-        $approved = ! config('comments.require_approval', false)
-            || ($author instanceof Authenticatable && self::canModerate($author));
+        $moderator = $author instanceof Authenticatable && self::canModerate($author);
+        $approved = $moderator || ! config('comments.require_approval', false);
 
         $comment = new Comment([
             'parent_id' => $parent?->id,
@@ -110,13 +128,42 @@ final class Comments
             'depth' => $parent === null ? 0 : $parent->depth + 1,
             'body' => $body,
             'html' => $rendered->html,
-            'approved_at' => $approved ? Carbon::now() : null,
         ]);
         $comment->commentable()->associate($commentable);
         $comment->author()->associate($author);
+        $comment->setRelation('parent', $parent);
+
+        [$verdict, $reason] = $request === null || $moderator
+            ? [Verdict::Ham, null]
+            : Guard::inspect($comment, $request);
+
+        if ($verdict === Verdict::Discard) {
+            throw new SpamDetected((string) $reason);
+        }
+
+        $spam = $verdict === Verdict::Spam;
+        $approved = $approved && ! $spam;
+
+        $comment->approved_at = $approved ? Carbon::now() : null;
+
+        if (Schema::hasStatus()) {
+            $comment->status = match (true) {
+                $spam => Comment::SPAM,
+                $approved => Comment::APPROVED,
+                default => Comment::PENDING,
+            };
+            $comment->status_reason = $spam ? $reason : null;
+        }
+
         $comment->save();
 
+        self::syncMentions($comment, $rendered->mentions);
+
         event(new CommentPosted($comment));
+
+        if ($spam) {
+            event(new CommentMarkedAsSpam($comment));
+        }
 
         if ($approved) {
             Notifier::published($comment, $rendered->mentions);
@@ -149,13 +196,18 @@ final class Comments
             'edited_at' => Carbon::now(),
         ])->save();
 
+        $known = array_map(self::key(...), $before);
+        $added = array_values(array_filter(
+            self::syncMentions($comment, $rendered->mentions),
+            fn (Model $person): bool => ! in_array(self::key($person), $known, true),
+        ));
+
         event(new CommentUpdated($comment));
 
         if ($comment->isApproved()) {
-            $known = array_map(fn (Model $person): string => $person->getMorphClass().':'.$person->getKey(), $before);
-            Notifier::mentioned($comment, array_values(array_filter(
+            Notifier::mentioned($comment, Schema::hasMentions() ? $added : array_values(array_filter(
                 $rendered->mentions,
-                fn (Model $person): bool => ! in_array($person->getMorphClass().':'.$person->getKey(), $known, true),
+                fn (Model $person): bool => ! in_array(self::key($person), $known, true),
             )));
         }
 
@@ -218,7 +270,7 @@ final class Comments
     }
 
     /**
-     * Publish a comment waiting in the moderation queue.
+     * Publish a comment waiting in the moderation queue, or held as spam.
      */
     public static function approve(Comment $comment): Comment
     {
@@ -226,13 +278,121 @@ final class Comments
             return $comment;
         }
 
-        $comment->forceFill(['approved_at' => Carbon::now()])->save();
+        $comment->forceFill(['approved_at' => Carbon::now()]);
+
+        if (Schema::hasStatus()) {
+            $comment->forceFill(['status' => Comment::APPROVED, 'status_reason' => null]);
+        }
+
+        $comment->save();
 
         event(new CommentApproved($comment));
 
         Notifier::published($comment, app(Renderer::class)->render($comment->body)->mentions);
 
         return $comment;
+    }
+
+    /**
+     * Take a comment off the page and hold it in the queue's Spam tab.
+     * Approving it later publishes it again.
+     */
+    public static function markAsSpam(Comment $comment, ?Model $by = null, string $reason = 'Marked by a moderator'): Comment
+    {
+        if ($comment->isSpam() || $comment->trashed()) {
+            return $comment;
+        }
+
+        $comment->forceFill(['approved_at' => null]);
+
+        if (Schema::hasStatus()) {
+            $comment->forceFill(['status' => Comment::SPAM, 'status_reason' => mb_substr($reason, 0, 191)]);
+        }
+
+        $comment->save();
+
+        event(new CommentMarkedAsSpam($comment, $by));
+
+        return $comment;
+    }
+
+    /**
+     * Turn a comment down: it's deleted, like any deleted comment (replies
+     * keep their place). The same as delete(), named for the queue.
+     */
+    public static function reject(Comment $comment, ?Model $by = null): void
+    {
+        self::delete($comment, $by);
+    }
+
+    /**
+     * Resolve @mentions with closures instead of a MentionResolver class:
+     *
+     *     Comments::resolveMentionsUsing(
+     *         fn (array $handles) => User::whereIn('handle', $handles)->get()->keyBy('handle'),
+     *         url: fn (User $user) => route('profile', $user),
+     *         search: fn (string $prefix, int $limit) => User::where('handle', 'like', "{$prefix}%")->limit($limit)->get(),
+     *         handle: fn (User $user) => $user->handle,
+     *     );
+     *
+     * $resolve receives lower-cased handles and returns people, keyed by
+     * handle or not (then $handle, or the configured column, names them).
+     * Pass null to go back to comments.mentions.resolver's class.
+     *
+     * @param  (Closure(list<string>): iterable<array-key, Model>)|null  $resolve
+     * @param  (Closure(Model): ?string)|null  $url
+     * @param  (Closure(string, int): iterable<array-key, Model>)|null  $search
+     * @param  (Closure(Model): ?string)|null  $handle
+     */
+    public static function resolveMentionsUsing(?Closure $resolve, ?Closure $url = null, ?Closure $search = null, ?Closure $handle = null): void
+    {
+        app(Renderer::class)->useResolver($resolve === null ? null : new CallbackResolver($resolve, $url, $search, $handle));
+    }
+
+    /**
+     * Decide who gets which comment notification, on top of any
+     * wantsCommentNotification() method on the notifiable. Return false to
+     * skip that person. Null removes the check.
+     *
+     *     Comments::notifyUsing(fn (User $user, Notification $notification) => ! $user->muted_comments);
+     *
+     * @param  (Closure(Model, Notification): bool)|null  $callback
+     */
+    public static function notifyUsing(?Closure $callback): void
+    {
+        Notifier::$filter = $callback;
+    }
+
+    /**
+     * People whose handle starts with $prefix, for the @mention
+     * autocomplete: [handle, name, avatar_url] each. Empty unless the
+     * resolver can search (SearchesMentions) and $prefix is a valid
+     * start of a handle.
+     *
+     * @return list<array{handle: string, name: string, avatar_url: string|null}>
+     */
+    public static function suggestMentions(string $prefix, int $limit = 8): array
+    {
+        $resolver = app(Renderer::class)->resolver();
+
+        if (! $resolver instanceof SearchesMentions || preg_match('/^'.Renderer::HANDLE.'$/u', $prefix) !== 1) {
+            return [];
+        }
+
+        $suggestions = [];
+        foreach ($resolver->search($prefix, $limit) as $person) {
+            $handle = $resolver->handle($person);
+            if ($handle === null || isset($suggestions[strtolower($handle)])) {
+                continue;
+            }
+            $suggestions[strtolower($handle)] = [
+                'handle' => $handle,
+                'name' => Comment::nameOf($person),
+                'avatar_url' => $person instanceof CommentAuthor ? $person->commentAuthorAvatarUrl() : null,
+            ];
+        }
+
+        return array_values($suggestions);
     }
 
     /**
@@ -343,6 +503,60 @@ final class Comments
         return config('auth.providers.users.model') ?? 'App\\Models\\User';
     }
 
+    /**
+     * Store who the comment mentions. Returns the people newly added.
+     *
+     * @param  list<Model>  $people
+     * @return list<Model>
+     */
+    private static function syncMentions(Comment $comment, array $people): array
+    {
+        if (! Schema::hasMentions()) {
+            return $people;
+        }
+
+        $wanted = [];
+        foreach ($people as $person) {
+            $wanted[self::key($person)] = $person;
+        }
+
+        $existing = $comment->mentions()->get();
+        $have = [];
+        foreach ($existing as $mention) {
+            $key = $mention->mentioned_type.':'.$mention->mentioned_id;
+            if (! isset($wanted[$key])) {
+                $mention->delete();
+            } else {
+                $have[$key] = true;
+            }
+        }
+
+        $added = [];
+        foreach ($wanted as $key => $person) {
+            if (isset($have[$key])) {
+                continue;
+            }
+            $mention = new Mention;
+            $mention->comment()->associate($comment);
+            $mention->mentioned()->associate($person);
+            try {
+                $mention->save();
+                $added[] = $person;
+            } catch (UniqueConstraintViolationException) {
+                // Saved by a concurrent edit; nothing to add.
+            }
+        }
+
+        $comment->unsetRelation('mentions');
+
+        return $added;
+    }
+
+    private static function key(Model $person): string
+    {
+        return $person->getMorphClass().':'.$person->getKey();
+    }
+
     private static function withinEditWindow(Comment $comment): bool
     {
         $minutes = config('comments.edit_window');
@@ -388,7 +602,7 @@ final class Comments
             throw new InvalidParent;
         }
 
-        if ($parent->trashed() || $parent->isPending()) {
+        if ($parent->trashed() || $parent->isHeld()) {
             throw new InvalidParent('That comment was deleted or isn’t published yet, so it can’t be replied to.');
         }
 

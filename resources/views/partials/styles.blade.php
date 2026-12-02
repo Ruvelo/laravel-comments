@@ -191,6 +191,12 @@
         .comments-avatar { width: 2.5rem; height: 2.5rem; font-size: .8rem; }
         .comments-replies { margin-left: 1.25rem; padding-left: 1.6rem; }
     }
+    .comments-form { position: relative; }
+    .comments-suggest { position: absolute; z-index: 20; left: .5rem; right: .5rem; max-width: 20rem; margin: .25rem 0 0; padding: .3rem; list-style: none; background: var(--comments-bg); border: 1px solid var(--comments-line); border-radius: var(--comments-radius); box-shadow: 0 8px 24px rgb(0 0 0 / .12); }
+    .comments-suggest li { display: flex; align-items: center; gap: .55rem; padding: .4rem .5rem; border-radius: calc(var(--comments-radius) - 2px); cursor: pointer; font-size: .875rem; color: var(--comments-ink); }
+    .comments-suggest li[aria-selected="true"] { background: var(--comments-accent-soft); color: var(--comments-accent-ink); }
+    .comments-suggest .comments-avatar { width: 1.5rem; height: 1.5rem; font-size: .625rem; }
+    .comments-suggest small { color: var(--comments-text-3); }
     @media (prefers-reduced-motion: no-preference) {
         .comments-item.is-new > .comments-comment { animation: comments-in .5s ease-out; }
         @keyframes comments-in { from { background: var(--comments-accent-soft); } }

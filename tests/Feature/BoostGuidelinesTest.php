@@ -46,6 +46,13 @@ class BoostGuidelinesTest extends TestCase
         foreach (array_unique($matches[0]) as $class) {
             $namespace = __DIR__.'/../../src/'.str_replace('\\', '/', substr($class, strlen('Ruvelo\\Comments\\')));
 
+            // The Filament integration only loads where Filament is installed.
+            if (str_starts_with($class, 'Ruvelo\\Comments\\Filament\\')) {
+                $this->assertFileExists($namespace.'.php');
+
+                continue;
+            }
+
             $this->assertTrue(class_exists($class) || interface_exists($class) || trait_exists($class) || is_dir($namespace), "{$class} doesn't exist.");
         }
     }

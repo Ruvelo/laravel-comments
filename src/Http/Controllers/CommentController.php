@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ruvelo\Comments\Http\Controllers;
 
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
@@ -12,9 +13,12 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\RateLimiter;
 use Ruvelo\Comments\Comments;
 use Ruvelo\Comments\Exceptions\NotCommentable;
+use Ruvelo\Comments\Exceptions\PostedTooQuickly;
+use Ruvelo\Comments\Exceptions\SpamDetected;
 use Ruvelo\Comments\Exceptions\TooManyComments;
 use Ruvelo\Comments\Http\Resources\CommentResource;
 use Ruvelo\Comments\Models\Comment;
@@ -28,6 +32,9 @@ use Ruvelo\Comments\View\ThreadContext;
  */
 class CommentController extends Controller
 {
+    /** The hidden field holding when the form was shown, encrypted. */
+    public const TIMESTAMP_FIELD = '_comments_ts';
+
     /**
      * GET threads/{type}/{id}?sort=newest&page=2
      */
@@ -62,10 +69,10 @@ class CommentController extends Controller
 
         Comments::authorize('comments-create', $user, $commentable);
 
-        if ($this->isSpam($request)) {
-            return $request->expectsJson()
-                ? response()->json(['message' => 'Thanks.'], 202)
-                : back();
+        $moderator = Comments::canModerate($user);
+
+        if (! $moderator && $this->isSpam($request)) {
+            return $this->quietlyDropped($request);
         }
 
         $data = $this->validated($request, ['parent_id' => ['nullable', 'integer']]);
@@ -74,9 +81,16 @@ class CommentController extends Controller
             return $preview;
         }
 
-        $this->throttle($request);
+        if (! $moderator) {
+            $this->checkTiming($request);
+            $this->throttle($request);
+        }
 
-        $comment = Comments::post($commentable, $this->author($request), $data['body'], isset($data['parent_id']) ? (int) $data['parent_id'] : null);
+        try {
+            $comment = Comments::post($commentable, $this->author($request), $data['body'], isset($data['parent_id']) ? (int) $data['parent_id'] : null, $request);
+        } catch (SpamDetected) {
+            return $this->quietlyDropped($request);
+        }
 
         $message = $comment->isApproved() ? 'Comment posted.' : 'Thanks! Your comment will appear once a moderator approves it.';
 
@@ -187,6 +201,21 @@ class CommentController extends Controller
             : response($html)->header('Content-Type', 'text/html; charset=UTF-8');
     }
 
+    /**
+     * GET mentions?q=ad: people to suggest while someone types `@ad`.
+     * Signed-in people only; at most 8 handles per request.
+     */
+    public function mentions(Request $request): JsonResponse
+    {
+        abort_unless((bool) config('comments.mentions.autocomplete', true), 404);
+
+        $query = ltrim($request->string('q')->trim()->toString(), '@');
+
+        return response()->json([
+            'data' => $query === '' ? [] : Comments::suggestMentions(mb_substr($query, 0, 50), 8),
+        ]);
+    }
+
     private function commentable(string $type, string $id): Model
     {
         try {
@@ -238,6 +267,39 @@ class CommentController extends Controller
         return is_string($field) && $field !== '' && filled($request->input($field));
     }
 
+    private function quietlyDropped(Request $request): JsonResponse|RedirectResponse
+    {
+        return $request->expectsJson()
+            ? response()->json(['message' => 'Thanks.'], 202)
+            : back();
+    }
+
+    /**
+     * The form's encrypted timestamp, when it sent one, must be at least
+     * comments.min_seconds old.
+     *
+     * @throws PostedTooQuickly
+     */
+    private function checkTiming(Request $request): void
+    {
+        $min = (int) config('comments.min_seconds', 0);
+        $token = $request->input(self::TIMESTAMP_FIELD);
+
+        if ($min <= 0 || $token === null) {
+            return;
+        }
+
+        try {
+            $shown = is_string($token) ? (int) Crypt::decryptString($token) : 0;
+        } catch (DecryptException) {
+            $shown = 0;
+        }
+
+        if ($shown <= 0 || time() - $shown < $min) {
+            throw new PostedTooQuickly;
+        }
+    }
+
     /**
      * Without JavaScript, the form's Preview button posts here; send the
      * text back with its preview.
@@ -260,18 +322,28 @@ class CommentController extends Controller
     {
         $max = config('comments.rate_limit.max');
 
-        if ($max === null) {
-            return;
-        }
-
         $user = $this->author($request);
-        $key = 'comments:'.$user->getMorphClass().':'.$user->getKey();
+        $decay = (int) config('comments.rate_limit.minutes', 1) * 60;
 
-        if (RateLimiter::tooManyAttempts($key, (int) $max)) {
-            throw new TooManyComments(RateLimiter::availableIn($key));
+        $limits = [];
+        if ($max !== null) {
+            $limits['comments:'.$user->getMorphClass().':'.$user->getKey()] = (int) $max;
         }
 
-        RateLimiter::hit($key, (int) config('comments.rate_limit.minutes', 1) * 60);
+        $ipMax = config('comments.rate_limit.ip_max');
+        if ($ipMax !== null && $request->ip() !== null) {
+            $limits['comments-ip:'.$request->ip()] = (int) $ipMax;
+        }
+
+        foreach ($limits as $key => $limit) {
+            if (RateLimiter::tooManyAttempts($key, $limit)) {
+                throw new TooManyComments(RateLimiter::availableIn($key));
+            }
+        }
+
+        foreach (array_keys($limits) as $key) {
+            RateLimiter::hit($key, $decay);
+        }
     }
 
     private function respond(Request $request, Comment $comment, string $message): JsonResponse|RedirectResponse

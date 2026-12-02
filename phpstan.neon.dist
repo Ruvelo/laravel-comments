@@ -8,4 +8,8 @@ parameters:
         - database
         - routes
         - tests/Fixtures
+    excludePaths:
+        # Optional integration, analysed by phpstan-filament.neon.dist in
+        # CI's filament job, where filament/filament is installed.
+        - src/Filament
     treatPhpDocTypesAsCertain: false

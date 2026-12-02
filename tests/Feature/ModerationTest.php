@@ -116,7 +116,7 @@ class ModerationTest extends TestCase
         $this->actingAs($this->user('Mod2', ['name' => 'Mod']))->getJson('/comments/moderation')
             ->assertOk()
             ->assertJsonPath('data.0.body', 'Pending one')
-            ->assertJsonPath('meta.counts', ['pending' => 1, 'approved' => 1, 'deleted' => 0]);
+            ->assertJsonPath('meta.counts', ['pending' => 1, 'spam' => 0, 'approved' => 1, 'deleted' => 0]);
         $this->get('/comments/moderation/unknown')->assertNotFound();
     }
 

@@ -19,6 +19,9 @@
     @if ($mode === 'edit') <input type="hidden" name="_method" value="PATCH"> @endif
     <input type="hidden" name="_comments_form" value="{{ $formId }}">
     @if ($mode === 'reply') <input type="hidden" name="parent_id" value="{{ $comment?->id }}"> @endif
+    @if ($mode !== 'edit' && (int) config('comments.min_seconds', 0) > 0)
+        <input type="hidden" name="{{ \Ruvelo\Comments\Http\Controllers\CommentController::TIMESTAMP_FIELD }}" value="{{ \Illuminate\Support\Facades\Crypt::encryptString((string) time()) }}">
+    @endif
     @if (is_string($honeypot) && $honeypot !== '')
         <div class="comments-hp" aria-hidden="true"><label>Leave this empty <input type="text" name="{{ $honeypot }}" tabindex="-1" autocomplete="off"></label></div>
     @endif

@@ -44,6 +44,7 @@ final class CommentResource extends JsonResource
             'created_at' => $comment->created_at->toIso8601String(),
             'edited_at' => $deleted ? null : $comment->edited_at?->toIso8601String(),
             'approved' => $comment->isApproved(),
+            'status' => $comment->moderationStatus(),
             'deleted' => $deleted,
             'url' => Comments::url($comment),
             'reactions' => $deleted ? [] : $comment->reactionSummary($user instanceof Model ? $user : null),

@@ -1,7 +1,7 @@
 @verbatim
 ## Laravel Comments (ruvelo/laravel-comments)
 
-Threaded comments on any Eloquent model: Markdown (raw HTML always escaped), replies, reactions, mentions, moderation, rate limiting and optional notifications. One Blade component for server-rendered pages, and the same routes answer JSON for Inertia and SPAs.
+Threaded comments on any Eloquent model: Markdown (raw HTML always escaped), replies, reactions, @mentions, moderation, spam protection and optional notifications. One Blade component for server-rendered pages, and the same routes answer JSON for Inertia and SPAs.
 
 ### Setup
 
@@ -94,17 +94,23 @@ Send `Accept: application/json`; the routes use the session (`web`) by default, 
 - `GET /comments/threads/{type}/{id}?sort=&page=&per_page=`: top-level comments with nested `replies`; `meta` has `comments_count`, `can_comment`, `reactions`, `max_depth`
 - `POST /comments/threads/{type}/{id}` with `{body, parent_id?}` → `201`
 - `PATCH /comments/{id}` `{body}`, `DELETE /comments/{id}`, `POST /comments/{id}/reactions` `{emoji}`, `POST /comments/preview` `{body}` → `{html}`
-- `GET /comments/moderation/{status?}`, `POST /comments/{id}/approve` for moderators
+- `GET /comments/moderation/{status?}` (`pending`, `spam`, `approved`, `deleted`), `POST /comments/{id}/approve`, `/spam`, `/reject` for moderators
 
-Each comment has `id`, `parent_id`, `depth`, `author` (`name`, `initials`, `avatar_url`), `body`, `html` (already escaped, safe to render as HTML), `created_at`, `edited_at`, `approved`, `deleted`, `url`, `reactions`, `can` (`reply`, `update`, `delete`, `react`) and `replies`. Errors: `401` guest, `403` gate or closed thread, `404` unknown type or comment, `422` with `errors.body`, `429` rate limited.
+Each comment has `id`, `parent_id`, `depth`, `author` (`name`, `initials`, `avatar_url`), `body`, `html` (already escaped, safe to render as HTML), `created_at`, `edited_at`, `approved`, `status` (`pending`, `approved`, `spam`), `deleted`, `url`, `reactions`, `can` (`reply`, `update`, `delete`, `react`) and `replies`. Errors: `401` guest, `403` gate or closed thread, `404` unknown type or comment, `422` with `errors.body`, `429` rate limited.
 
-### Notifications
+### Notifications and mentions
 
-Off by default: set `COMMENTS_NOTIFICATIONS=true` (`comments.notifications.enabled`). The commentable's `commentNotifiables()`, the parent comment's author and mentioned people are notified through `comments.notifications.channels` (default `['database']`). `toArray()` returns `title`, `body` and `url`, so with `ruvelo/laravel-inbox` installed they show up in its bell and inbox with no extra code. Mentions need `comments.mentions.resolver` (e.g. `Ruvelo\Comments\Mentions\ColumnResolver::class`).
+Off by default: set `COMMENTS_NOTIFICATIONS=true` (`comments.notifications.enabled`). The commentable's `commentNotifiables()`, the parent comment's author (`comments.notifications.replies`) and mentioned people are notified through `comments.notifications.channels` (default `['database']`; add `mail`). The database payload has `title`, `body`, `url`, `icon` and `actor`, so `ruvelo/laravel-inbox` shows them with no extra code. People opt out with a `wantsCommentNotification($notification): bool` method on the user model, or app-wide with `Comments::notifyUsing(fn ($user, $notification) => ...)`.
+
+Mentions need `comments.mentions.resolver` (e.g. `Ruvelo\Comments\Mentions\ColumnResolver::class` with `comments.mentions.column`), or `Comments::resolveMentionsUsing(...)` with closures. They're stored (`$comment->mentions`, `Comment::mentioning($user)`), and the thread's form suggests people as you type `@` (`GET /comments/mentions?q=`).
+
+### Spam and moderation
+
+Routes check a honeypot, the form's time-to-submit (`comments.min_seconds`), per-author and per-IP rate limits, `comments.max_links`, and the spam checkers in `comments.spam.checkers` (classes implementing `Ruvelo\Comments\Contracts\SpamChecker`, plus Akismet when `comments.spam.akismet.enabled` and a key are set). Spam is held in the moderation queue's Spam tab; moderators skip every check. Moderate at `/comments/moderation`, with `php artisan comments:moderate`, with `Comments::approve()` / `markAsSpam()` / `reject()`, or in Filament with `Ruvelo\Comments\Filament\CommentsPlugin::make()`. `Comments::post()` only runs the content checks when given `request: $request`.
 
 ### Events
 
-In `Ruvelo\Comments\Events`, each with `$comment`: `CommentPosted` (approved or not: check `$comment->isApproved()`), `CommentUpdated`, `CommentDeleted` (`$by`), `CommentApproved`, `ReactionToggled` (`$reactor`, `$emoji`, `$added`).
+In `Ruvelo\Comments\Events`, each with `$comment`: `CommentPosted` (approved or not: check `$comment->isApproved()`), `CommentUpdated`, `CommentDeleted` (`$by`), `CommentApproved`, `CommentMarkedAsSpam` (`$by`), `ReactionToggled` (`$reactor`, `$emoji`, `$added`).
 
 ### Tests
 
@@ -114,13 +120,14 @@ use Ruvelo\Comments\Models\Comment;
 Comment::factory()->on($post)->by($user)->create();
 Comment::factory()->on($post)->replyTo($comment)->by($other)->pending()->create();
 Comment::factory()->on($post)->by($user)->body('**Hi**')->edited()->create();
+Comment::factory()->on($post)->by($user)->spam('Akismet')->create();
 </code-snippet>
 
 ### Don't
 
 - Never accept a model class name from the client (a `commentable_type` field, a hidden input): register the model under `commentables` or the morph map and use the short name. Unlisted types are a `404`.
-- Tables are `ruvelo_comments` and `ruvelo_comment_reactions` (`comments.table_prefix`, default `ruvelo_`), clear of an app's own `comments` table. Don't create a `comments` migration for this package, don't name the tables by hand, and use `$post->comments()` or `Comments::for($post)` rather than `DB::table('comments')`.
+- Tables are `ruvelo_comments`, `ruvelo_comment_reactions` and `ruvelo_comment_mentions` (`comments.table_prefix`, default `ruvelo_`), clear of an app's own `comments` table. Don't create a `comments` migration for this package, don't name the tables by hand, and use `$post->comments()` or `Comments::for($post)` rather than `DB::table('comments')`.
 - Don't render `body` unescaped: use `html` from the API or `Comments::render()`.
-- Don't add your own posting endpoint or rate limiter: post through the routes or `Comments::post()`, and tune `comments.rate_limit` instead.
+- Don't add your own posting endpoint, rate limiter or spam filter: post through the routes or `Comments::post()`, tune `comments.rate_limit`, and add a `SpamChecker` instead.
 - To restyle, override the `--comments-*` CSS variables on `.comments`, or publish the views (`php artisan vendor:publish --tag=comments-views`).
 @endverbatim
