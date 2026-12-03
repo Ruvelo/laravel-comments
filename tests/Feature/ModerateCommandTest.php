@@ -29,9 +29,12 @@ class ModerateCommandTest extends TestCase
     {
         $spam = Comment::factory()->on($this->newPost())->by($this->user())->body('Cheap pills')->spam('Akismet')->create();
 
+        // One table row holds both: Laravel 12 matches each expected string
+        // against a different line, so check the row as a whole.
         $this->artisan('comments:moderate', ['--status' => 'spam'])
-            ->expectsOutputToContain('Akismet')
-            ->expectsOutputToContain('Cheap pills')
+            ->expectsTable(['ID', 'Author', 'On', 'Posted', 'Why', 'Comment'], [
+                [$spam->id, 'Ada Lovelace', 'Release notes', '0 seconds ago', 'Akismet', 'Cheap pills'],
+            ])
             ->assertSuccessful();
 
         $this->artisan('comments:moderate', ['--status' => 'nonsense'])->assertExitCode(2);
