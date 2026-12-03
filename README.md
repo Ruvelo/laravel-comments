@@ -20,15 +20,76 @@
 
 # Laravel Comments
 
-**Free, polished comments for any Eloquent model.** Threaded replies, Markdown, reactions, @mentions that notify people, spam protection and a moderation queue. One Blade component for server-rendered apps, JSON on every route for Inertia, React and Vue. No Livewire required, no frontend build step, no extra services. Plays well with [ruvelo/laravel-inbox](https://github.com/Ruvelo/laravel-inbox), Akismet and Filament when you have them.
+Comments for any Eloquent model: threaded replies, Markdown and reactions, in one Blade component.
+
+## Quick start
 
 ```
 composer require ruvelo/laravel-comments
 php artisan migrate
 ```
 
-Add `use HasComments;` to a model, register it in `config/comments.php`, and drop `<x-comments::thread :for="$post" />` into its page. Or click around the [live demo](https://ruvelo.github.io/laravel-comments/) first.
+Add the trait to the model people comment on:
 
+```php
+use Ruvelo\Comments\Concerns\HasComments;
+
+class Post extends Model
+{
+    use HasComments;
+}
+```
+
+List it under a short name (the name URLs use), in `config/comments.php` (`php artisan vendor:publish --tag=comments-config`):
+
+```php
+'commentables' => [
+    'post' => App\Models\Post::class,
+],
+```
+
+And show the thread on its page:
+
+```blade
+<x-comments::thread :for="$post" />
+```
+
+That's it. Signed-in users can comment, reply and react; guests can read. No Livewire, no frontend build step. Want a look first? Click around the [live demo](https://ruvelo.github.io/laravel-comments/).
+
+## What you get
+
+- Comments on any model, by any author model (your `User`, a `Customer`, a `Team`).
+- Threaded replies, two levels deep by default.
+- Safe Markdown, with code blocks and tables.
+- Emoji reactions, one click to add or remove.
+- Edit and delete; a deleted comment with replies leaves a placeholder.
+- Spam protection that needs no setup: a honeypot, a minimum time to submit, and rate limits.
+- Works without JavaScript, and answers JSON on the same routes for Inertia, React and Vue.
+- Light and dark, accessible, and styles that never leak into your page.
+
+## Optional features
+
+All of these are off by default.
+
+### Mentions and autocomplete
+
+`@maya` links to a person and notifies them, and the form suggests people as you type `@`. Off by default: set `mentions.resolver` (for example to the bundled `ColumnResolver`). [Details](#mentions).
+
+### Email and in-app notifications
+
+Tells authors about replies, and the model's owner about new comments (through the `commentNotifiables()` hook), by database or mail. They show up in [ruvelo/laravel-inbox](https://github.com/Ruvelo/laravel-inbox) with no extra code. Off by default: set `COMMENTS_NOTIFICATIONS=true`. [Details](#notifications).
+
+### Approval queue
+
+Hold new comments until a moderator approves them, on a moderation page or from the terminal. Off by default: set `require_approval` to `true` and define the `comments-moderate` gate. [Details](#moderation).
+
+### Akismet spam checks
+
+Checks each comment with Akismet and holds what it flags for a moderator. Off by default: set `COMMENTS_AKISMET=true` and `AKISMET_KEY`. [Details](#akismet).
+
+### Filament moderation page
+
+The moderation queue as a Filament panel page. Off by default: register `CommentsPlugin` in your panel. [Details](#filament).
 ## A quick tour
 
 <img src="art/screenshot-thread.png" alt="A comment thread under a changelog entry: a compose box, comments with reactions, and indented replies">
@@ -54,7 +115,9 @@ Add `use HasComments;` to a model, register it in `config/comments.php`, and dro
   </tr>
 </table>
 
-## Features
+<a id="features"></a>
+
+## Full feature list
 
 - **Any model, any author**: a `HasComments` trait for what's commented on, and any model as the author (your `User`, a `Customer`, a `Team`). Both are polymorphic.
 - **Threads**: replies nest up to `max_depth` (2 by default: comments and replies). A reply to the deepest level joins that level instead of nesting further.
@@ -71,17 +134,9 @@ Add `use HasComments;` to a model, register it in `config/comments.php`, and dro
 - **Fast**: a thread page takes the same handful of queries whether it has 2 comments or 200 (there's a test for that).
 - **Light and dark**, self-contained styles that never leak into your page, and accessible markup: labels, roles, `aria-pressed` reactions, keyboard-operable everything.
 
-## Requirements
+<a id="getting-started"></a>
 
-| Laravel | PHP | Tested in CI |
-|---|---|---|
-| 12 (12.4.1+) | 8.3, 8.4, 8.5 | yes |
-| 13 | 8.3, 8.4, 8.5 | yes |
-
-- Any database Laravel supports. The migrations are additive and portable (MySQL 5.7+, MariaDB, PostgreSQL, SQLite); tests run on SQLite
-- Optional: [ruvelo/laravel-inbox](https://github.com/Ruvelo/laravel-inbox) 1.1+ to show notifications in a bell and inbox, [Filament](https://filamentphp.com) 4 or 5 for the moderation resource, an [Akismet](https://akismet.com) key
-
-## Getting started
+## Commentable models and authors
 
 **1. Make a model commentable** and list it under a short name. The name is what URLs and the JSON API use; class names sent by a browser are never trusted.
 
@@ -216,60 +271,6 @@ class BlockedWords implements SpamChecker
 ```
 
 `Verdict::Ham` lets it through, `Verdict::Spam` holds it under Spam, `Verdict::Discard` drops it without storing it (the poster still sees "Thanks."; `Comments::post()` throws `SpamDetected`). Checkers run in order and the first that isn't `Ham` decides. For Akismet, see [Integrations](#akismet).
-
-## Configuration
-
-Publish the config file to change the defaults:
-
-```
-php artisan vendor:publish --tag=comments-config
-```
-
-| Key | Default | |
-|---|---|---|
-| `commentables` | `[]` | Short name ⇒ model class. Only these (and morph map aliases) are accepted from requests |
-| `path` | `comments` (`COMMENTS_PATH`) | URL prefix for every route |
-| `domain` | `null` | Serve the routes on another (sub)domain |
-| `middleware` | `['web']` | Applied to every route. The signed-in user is the session's |
-| `routes` | `true` | Set to `false` to register routes yourself (copy `routes/web.php`) |
-| `max_depth` | `2` | Levels a thread shows: 1 is flat, 2 is comments and replies |
-| `per_page` | `20` | Top-level comments per page; their replies always come along |
-| `sort` | `oldest` | Default order, `oldest` or `newest`. Readers can switch |
-| `max_length` | `5000` | Characters per comment |
-| `edit_window` | `null` | Minutes authors may edit after posting; `null` for always |
-| `require_approval` | `false` | Hold new comments for a moderator |
-| `rate_limit.max` / `.minutes` | `5` / `1` | Comments per author per window, through the routes. `max => null` turns it off |
-| `rate_limit.ip_max` | `20` | Comments per IP address in the same window. `null` turns it off |
-| `honeypot` | `website` | Hidden field name; posts that fill it are dropped. `null` turns it off |
-| `min_seconds` | `3` | Minimum seconds between showing the form and posting it. `0` turns it off |
-| `max_links` | `null` | Most links a comment may have (mentions don't count). `null` turns it off |
-| `links_action` | `hold` | Over `max_links`: `hold` for a moderator, or `reject` with a message |
-| `spam.checkers` | `[]` | `SpamChecker` classes, asked in order |
-| `spam.akismet.enabled` | `false` (`COMMENTS_AKISMET`) | Check comments with Akismet (needs a key) |
-| `spam.akismet.key` | `null` (`AKISMET_KEY`) | Your Akismet API key |
-| `spam.akismet.site` | `APP_URL` (`AKISMET_SITE`) | The site the key is registered for (Akismet's `blog`) |
-| `spam.akismet.test` | `false` (`AKISMET_TEST`) | Send `is_test=1` while trying it out, so Akismet doesn't learn from it |
-| `spam.akismet.timeout` | `5` | Seconds to wait for Akismet before letting the comment through |
-| `reactions` | 👍 ❤️ 🎉 😄 😮 😢 | The emoji people can react with; `[]` turns reactions off |
-| `mentions.resolver` | `null` | A `MentionResolver` class, e.g. `ColumnResolver::class`; `null` turns mentions off |
-| `mentions.model` / `.column` | users model / `username` | Where `ColumnResolver` looks handles up |
-| `mentions.route` | `null` | A route taking the person, e.g. `profile.show`, that mentions link to |
-| `mentions.url` | `null` | Or a URL pattern with `{id}` and `{handle}`, e.g. `/people/{handle}`. With neither, mentions are plain text |
-| `mentions.autocomplete` | `true` | Suggest people as you type `@` (for resolvers that can search) |
-| `notifications.enabled` | `false` (`COMMENTS_NOTIFICATIONS`) | Send notifications |
-| `notifications.channels` | `['database']` | Any Laravel channels, e.g. `['database', 'mail']` |
-| `notifications.replies` | `true` | Tell a comment's author about replies to it |
-| `notifications.icons` | 💬 / ↩️ / `@` | The inbox icon for each kind: `comment`, `reply`, `mention`. `null` shows the author's initials |
-| `notifications.classes.comment` / `.mention` | `CommentPosted` / `MentionedInComment` | Swap in your own notification classes (extend these) |
-| `author_name_attribute` | `name` | Shown for authors that don't implement `CommentAuthor` |
-| `markdown.extensions` | `[]` | Extra CommonMark extensions |
-| `markdown.options` | `[]` | CommonMark options. `html_input` and `allow_unsafe_links` can't be loosened |
-| `layout` | `null` | Your layout view for the moderation page; `null` uses the package's |
-| `layout_section` | `content` | The section the moderation page fills in your layout |
-| `table_prefix` | `ruvelo_` | Tables are `ruvelo_comments`, `ruvelo_comment_reactions` and `ruvelo_comment_mentions`, clear of any `comments` table your app already has |
-| `run_migrations` | `true` | Set to `false` if you publish and run the migrations yourself |
-
-If you published the config before 1.2, new top-level keys (`min_seconds`, `max_links`, `links_action`, `spam`) take their defaults automatically. New keys inside arrays you've published (`rate_limit.ip_max`, `mentions.url`, `mentions.autocomplete`, `notifications.replies`, `.icons`, `.classes`) behave as listed above when missing, except `rate_limit.ip_max`, which stays off until you add it.
 
 ## Integrations
 
@@ -546,6 +547,76 @@ Comment::factory()->on($post)->by($user)->spam('Akismet')->create();
 
 To test spam checks, fake Akismet's API: `Http::fake([Ruvelo\Comments\Spam\Akismet::ENDPOINT => Http::response('true')])`.
 
+## Using an AI coding agent?
+
+The package ships [Laravel Boost](https://laravel.com/docs/boost) guidelines in `resources/boost/guidelines/core.blade.php`. With Boost installed (`composer require laravel/boost --dev`), run `php artisan boost:install` and pick `ruvelo/laravel-comments` from the third-party packages (or `php artisan boost:update --discover` if Boost is already set up). Your agent then knows how to make models commentable, show the thread, register commentable types, define the gates, set up mentions, notifications and spam checks, and use the JSON API, and what not to do.
+
+## Requirements
+
+| Laravel | PHP | Tested in CI |
+|---|---|---|
+| 12 (12.4.1+) | 8.3, 8.4, 8.5 | yes |
+| 13 | 8.3, 8.4, 8.5 | yes |
+
+- Any database Laravel supports. The migrations are additive and portable (MySQL 5.7+, MariaDB, PostgreSQL, SQLite); tests run on SQLite
+- Optional: [ruvelo/laravel-inbox](https://github.com/Ruvelo/laravel-inbox) 1.1+ to show notifications in a bell and inbox, [Filament](https://filamentphp.com) 4 or 5 for the moderation resource, an [Akismet](https://akismet.com) key
+
+<a id="configuration"></a>
+
+## Configuration reference
+
+Publish the config file to change the defaults:
+
+```
+php artisan vendor:publish --tag=comments-config
+```
+
+| Key | Default | |
+|---|---|---|
+| `commentables` | `[]` | Short name ⇒ model class. Only these (and morph map aliases) are accepted from requests |
+| `path` | `comments` (`COMMENTS_PATH`) | URL prefix for every route |
+| `domain` | `null` | Serve the routes on another (sub)domain |
+| `middleware` | `['web']` | Applied to every route. The signed-in user is the session's |
+| `routes` | `true` | Set to `false` to register routes yourself (copy `routes/web.php`) |
+| `max_depth` | `2` | Levels a thread shows: 1 is flat, 2 is comments and replies |
+| `per_page` | `20` | Top-level comments per page; their replies always come along |
+| `sort` | `oldest` | Default order, `oldest` or `newest`. Readers can switch |
+| `max_length` | `5000` | Characters per comment |
+| `edit_window` | `null` | Minutes authors may edit after posting; `null` for always |
+| `require_approval` | `false` | Hold new comments for a moderator |
+| `rate_limit.max` / `.minutes` | `5` / `1` | Comments per author per window, through the routes. `max => null` turns it off |
+| `rate_limit.ip_max` | `20` | Comments per IP address in the same window. `null` turns it off |
+| `honeypot` | `website` | Hidden field name; posts that fill it are dropped. `null` turns it off |
+| `min_seconds` | `3` | Minimum seconds between showing the form and posting it. `0` turns it off |
+| `max_links` | `null` | Most links a comment may have (mentions don't count). `null` turns it off |
+| `links_action` | `hold` | Over `max_links`: `hold` for a moderator, or `reject` with a message |
+| `spam.checkers` | `[]` | `SpamChecker` classes, asked in order |
+| `spam.akismet.enabled` | `false` (`COMMENTS_AKISMET`) | Check comments with Akismet (needs a key) |
+| `spam.akismet.key` | `null` (`AKISMET_KEY`) | Your Akismet API key |
+| `spam.akismet.site` | `APP_URL` (`AKISMET_SITE`) | The site the key is registered for (Akismet's `blog`) |
+| `spam.akismet.test` | `false` (`AKISMET_TEST`) | Send `is_test=1` while trying it out, so Akismet doesn't learn from it |
+| `spam.akismet.timeout` | `5` | Seconds to wait for Akismet before letting the comment through |
+| `reactions` | 👍 ❤️ 🎉 😄 😮 😢 | The emoji people can react with; `[]` turns reactions off |
+| `mentions.resolver` | `null` | A `MentionResolver` class, e.g. `ColumnResolver::class`; `null` turns mentions off |
+| `mentions.model` / `.column` | users model / `username` | Where `ColumnResolver` looks handles up |
+| `mentions.route` | `null` | A route taking the person, e.g. `profile.show`, that mentions link to |
+| `mentions.url` | `null` | Or a URL pattern with `{id}` and `{handle}`, e.g. `/people/{handle}`. With neither, mentions are plain text |
+| `mentions.autocomplete` | `true` | Suggest people as you type `@` (for resolvers that can search) |
+| `notifications.enabled` | `false` (`COMMENTS_NOTIFICATIONS`) | Send notifications |
+| `notifications.channels` | `['database']` | Any Laravel channels, e.g. `['database', 'mail']` |
+| `notifications.replies` | `true` | Tell a comment's author about replies to it |
+| `notifications.icons` | 💬 / ↩️ / `@` | The inbox icon for each kind: `comment`, `reply`, `mention`. `null` shows the author's initials |
+| `notifications.classes.comment` / `.mention` | `CommentPosted` / `MentionedInComment` | Swap in your own notification classes (extend these) |
+| `author_name_attribute` | `name` | Shown for authors that don't implement `CommentAuthor` |
+| `markdown.extensions` | `[]` | Extra CommonMark extensions |
+| `markdown.options` | `[]` | CommonMark options. `html_input` and `allow_unsafe_links` can't be loosened |
+| `layout` | `null` | Your layout view for the moderation page; `null` uses the package's |
+| `layout_section` | `content` | The section the moderation page fills in your layout |
+| `table_prefix` | `ruvelo_` | Tables are `ruvelo_comments`, `ruvelo_comment_reactions` and `ruvelo_comment_mentions`, clear of any `comments` table your app already has |
+| `run_migrations` | `true` | Set to `false` if you publish and run the migrations yourself |
+
+If you published the config before 1.2, new top-level keys (`min_seconds`, `max_links`, `links_action`, `spam`) take their defaults automatically. New keys inside arrays you've published (`rate_limit.ip_max`, `mentions.url`, `mentions.autocomplete`, `notifications.replies`, `.icons`, `.classes`) behave as listed above when missing, except `rate_limit.ip_max`, which stays off until you add it.
+
 ## Upgrading
 
 ### From 1.1 to 1.2
@@ -557,10 +628,6 @@ Nothing breaks: 1.2 only adds. Three things to know:
 3. **Notification payloads have more keys**: `icon`, `actor`, `kind`, `commentable_type` and `commentable_id` join `title`, `body`, `url` and `comment_id`. Notification classes and types are unchanged, so existing notifications, inbox preferences and `Notification::fake()` assertions keep working.
 
 If you published the views, re-publish them (`php artisan vendor:publish --tag=comments-views --force`) to get the Spam tab and buttons on the moderation page, the time-to-submit field and the mention autocomplete. Old views keep working without them.
-
-## Using an AI coding agent?
-
-The package ships [Laravel Boost](https://laravel.com/docs/boost) guidelines in `resources/boost/guidelines/core.blade.php`. With Boost installed (`composer require laravel/boost --dev`), run `php artisan boost:install` and pick `ruvelo/laravel-comments` from the third-party packages (or `php artisan boost:update --discover` if Boost is already set up). Your agent then knows how to make models commentable, show the thread, register commentable types, define the gates, set up mentions, notifications and spam checks, and use the JSON API, and what not to do.
 
 ## Contributing
 
