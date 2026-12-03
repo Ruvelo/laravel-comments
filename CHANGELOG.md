@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-03
+
 Run `php artisan migrate` after updating: one new, additive migration. See "Upgrading" in the README.
 
 ### Added
@@ -62,6 +64,7 @@ First release.
 - `Comment::factory()` for tests in host apps.
 - Ruvelo house style UI: light and dark, scoped styles, themable through CSS variables.
 
-[Unreleased]: https://github.com/Ruvelo/laravel-comments/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/Ruvelo/laravel-comments/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/Ruvelo/laravel-comments/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Ruvelo/laravel-comments/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Ruvelo/laravel-comments/releases/tag/v1.0.0
