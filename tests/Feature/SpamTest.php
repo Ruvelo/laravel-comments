@@ -6,11 +6,11 @@ namespace Ruvelo\Comments\Tests\Feature;
 
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Http\Request;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Ruvelo\Comments\Comments;
 use Ruvelo\Comments\Contracts\SpamChecker;
@@ -330,7 +330,14 @@ class SpamTest extends TestCase
     public function test_akismet_failures_let_comments_through_and_log(): void
     {
         $this->enableAkismet();
-        Log::spy();
+        // Listen rather than Log::spy(): a spy would also swallow the
+        // deprecation logging older Laravel/Guzzle releases do on PHP 8.4.
+        $warnings = [];
+        Event::listen(MessageLogged::class, function (MessageLogged $log) use (&$warnings) {
+            if ($log->level === 'warning' && str_starts_with($log->message, 'Akismet')) {
+                $warnings[] = $log->message;
+            }
+        });
         Http::fake([Akismet::ENDPOINT => Http::sequence()
             ->push('invalid', 200, ['X-akismet-debug-help' => 'Empty "api_key" value'])
             ->push('Server error', 500)
@@ -343,7 +350,11 @@ class SpamTest extends TestCase
                 ->assertCreated()->assertJsonPath('data.approved', true);
         }
 
-        Log::shouldHaveReceived('warning')->times(3);
+        $this->assertSame([
+            'Akismet did not give a verdict; the comment was let through.',
+            'Akismet did not give a verdict; the comment was let through.',
+            'Akismet could not be reached; the comment was let through.',
+        ], $warnings);
     }
 
     public function test_akismet_runs_after_your_own_checkers(): void
