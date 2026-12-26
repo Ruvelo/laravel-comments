@@ -679,6 +679,10 @@ If you published the config before 1.2, new top-level keys (`min_seconds`, `max_
 
 ## Upgrading
 
+### From 1.2 to 1.3
+
+Run `php artisan migrate`: on MySQL and MariaDB it makes the reactions' `emoji` column compare exactly, so 👍 and 🎉 are no longer taken for the same reaction (on other databases it does nothing). Reactions are now limited to 30 per author per minute (`rate_limit.reactions`). Everything else is opt-in: `comments-view` / `commentsAreVisibleTo()`, `prune.after_days`, translations. If you published the views, re-publish them to get the translatable strings and the CSP nonce.
+
 ### From 1.1 to 1.2
 
 Nothing breaks: 1.2 only adds. Three things to know:

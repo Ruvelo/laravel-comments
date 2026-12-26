@@ -15,6 +15,7 @@ use Ruvelo\Comments\Models\Comment;
 use Ruvelo\Comments\Notifications\Notifier;
 use Ruvelo\Comments\Tests\Fixtures\Post;
 use Ruvelo\Comments\Tests\Fixtures\User;
+use Ruvelo\Inbox\InboxServiceProvider;
 
 abstract class TestCase extends Orchestra
 {
@@ -70,7 +71,15 @@ abstract class TestCase extends Orchestra
      */
     protected function defineDatabaseMigrations(): void
     {
-        $this->app->afterResolving('migrator', fn ($migrator) => $migrator->path(__DIR__.'/Fixtures/migrations'));
+        $this->app->afterResolving('migrator', function ($migrator): void {
+            $migrator->path(__DIR__.'/Fixtures/migrations');
+
+            // laravel-inbox's tables too, so its integration tests find them
+            // on databases that are migrated once for the whole suite.
+            if (class_exists(InboxServiceProvider::class)) {
+                $migrator->path(dirname((string) (new \ReflectionClass(InboxServiceProvider::class))->getFileName(), 2).'/database/migrations');
+            }
+        });
 
         // The page the thread lives on, for redirects back.
         Route::middleware('web')->get('/posts/{post}', fn (Post $post) => view('thread-page', ['post' => $post]));
