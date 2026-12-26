@@ -36,7 +36,10 @@ class CommentResource extends Resource
 
     protected static ?string $modelLabel = 'comment';
 
-    protected static ?string $navigationLabel = 'Comments';
+    public static function getNavigationLabel(): string
+    {
+        return __('comments::comments.filament.navigation');
+    }
 
     protected static ?string $slug = 'comments';
 
@@ -100,15 +103,15 @@ class CommentResource extends Resource
             ->defaultSort('id', 'desc')
             ->columns([
                 TextColumn::make('author_type')
-                    ->label('Author')
+                    ->label(__('comments::comments.filament.author'))
                     ->state(fn (Comment $record): string => $record->authorName()),
                 TextColumn::make('body')
-                    ->label('Comment')
-                    ->state(fn (Comment $record): string => $record->trashed() ? 'Deleted: '.$record->excerpt(120) : $record->excerpt(120))
+                    ->label(__('comments::comments.filament.comment'))
+                    ->state(fn (Comment $record): string => $record->trashed() ? __('comments::comments.filament.deleted_excerpt', ['excerpt' => $record->excerpt(120)]) : $record->excerpt(120))
                     ->wrap()
                     ->searchable(),
                 TextColumn::make('commentable_type')
-                    ->label('On')
+                    ->label(__('comments::comments.filament.on'))
                     ->state(function (Comment $record): string {
                         $title = Commentables::call($record->commentable, 'commentTitle');
 
@@ -126,25 +129,25 @@ class CommentResource extends Resource
                     })
                     ->description(fn (Comment $record): ?string => $record->isSpam() ? $record->status_reason : null),
                 TextColumn::make('created_at')
-                    ->label('Posted')
+                    ->label(__('comments::comments.filament.posted'))
                     ->since()
                     ->sortable(),
             ])
             ->recordActions([
                 Action::make('approve')
-                    ->label(fn (Comment $record): string => $record->isSpam() ? 'Not spam' : 'Approve')
+                    ->label(fn (Comment $record): string => $record->isSpam() ? __('comments::comments.filament.not_spam') : __('comments::comments.filament.approve'))
                     ->icon('heroicon-o-check')
                     ->color('success')
                     ->visible(fn (Comment $record): bool => $record->isHeld() && ! $record->trashed())
                     ->action(fn (Comment $record) => Comments::approve($record)),
                 Action::make('spam')
-                    ->label('Spam')
+                    ->label(__('comments::comments.filament.spam'))
                     ->icon('heroicon-o-shield-exclamation')
                     ->color('gray')
                     ->visible(fn (Comment $record): bool => ! $record->isSpam() && ! $record->trashed())
                     ->action(fn (Comment $record) => Comments::markAsSpam($record, self::user())),
                 Action::make('reject')
-                    ->label(fn (Comment $record): string => $record->isHeld() ? 'Reject' : 'Delete')
+                    ->label(fn (Comment $record): string => $record->isHeld() ? __('comments::comments.filament.reject') : __('comments::comments.filament.delete'))
                     ->icon('heroicon-o-trash')
                     ->color('danger')
                     ->requiresConfirmation()
@@ -154,7 +157,7 @@ class CommentResource extends Resource
             ->toolbarActions([
                 BulkActionGroup::make([
                     BulkAction::make('approve')
-                        ->label('Approve')
+                        ->label(__('comments::comments.filament.approve'))
                         ->icon('heroicon-o-check')
                         ->action(fn (Collection $records) => self::each($records, function (Comment $comment): void {
                             if (! $comment->trashed()) {
@@ -163,12 +166,12 @@ class CommentResource extends Resource
                         }))
                         ->deselectRecordsAfterCompletion(),
                     BulkAction::make('spam')
-                        ->label('Mark as spam')
+                        ->label(__('comments::comments.filament.mark_spam'))
                         ->icon('heroicon-o-shield-exclamation')
                         ->action(fn (Collection $records) => self::each($records, fn (Comment $comment) => Comments::markAsSpam($comment, self::user())))
                         ->deselectRecordsAfterCompletion(),
                     BulkAction::make('reject')
-                        ->label('Reject')
+                        ->label(__('comments::comments.filament.reject'))
                         ->icon('heroicon-o-trash')
                         ->color('danger')
                         ->requiresConfirmation()

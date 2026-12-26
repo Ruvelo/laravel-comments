@@ -23,12 +23,12 @@ class EnsureSignedIn
             return $next($request);
         }
 
-        abort_if($request->expectsJson(), 401, 'Sign in to comment.');
+        abort_if($request->expectsJson(), 401, __('comments::comments.thread.sign_in'));
 
         if (Route::has('login')) {
             return redirect()->guest(route('login'));
         }
 
-        abort(403, 'Sign in to comment.');
+        abort(403, __('comments::comments.thread.sign_in'));
     }
 }

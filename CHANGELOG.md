@@ -6,6 +6,28 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-26
+
+Run `php artisan migrate` after updating: one new migration, which only changes something on MySQL and MariaDB.
+
+### Fixed
+
+- On MySQL and MariaDB, different emoji counted as the same reaction (their usual `utf8mb4_unicode_ci` collation compares most emoji as equal), so reacting 👍 after 🎉 took the 🎉 back. A new migration makes the reactions' `emoji` column compare exactly (`utf8mb4_bin`); other databases are untouched.
+
+### Added
+
+- **Who may read a thread**: a `comments-view` gate (`$user, $commentable`), used when your app defines it, and a `commentsAreVisibleTo(?Authenticatable $user)` hook on the commentable (`true` by default). The routes check it before showing a thread, posting, reacting or following a permalink, and answer 404 when it fails. Nothing changes until you define one of them.
+- Reactions are rate limited: `rate_limit.reactions`, 30 per author per minute through the routes (moderators skip it), answered with 429 like other rate limits. `null` turns it off.
+- Opt-in pruning of spam and rejected comments: `prune.after_days` (null, off, by default) with Laravel's `model:prune`. Comments with replies are kept.
+- Translations: every string shown by the thread, its script, the moderation page, messages, exceptions, notifications and the Filament resource is in `lang/en/comments.php`, publishable with `--tag=comments-lang`. English output is unchanged.
+- The inline `<style>` and `<script>` tags carry the CSP nonce set with `Vite::useCspNonce()`.
+- README: how to send notifications from the queue, by swapping in `ShouldQueue` classes through `notifications.classes`.
+
+### Changed
+
+- CI runs the suite on MySQL 8.4, MariaDB 11 and PostgreSQL 17 as well as SQLite.
+- Force-deleting a comment also deletes its reactions on connections without foreign key checks.
+
 ## [1.2.0] - 2026-12-03
 
 Run `php artisan migrate` after updating: one new, additive migration. See "Upgrading" in the README.
@@ -64,7 +86,8 @@ First release.
 - `Comment::factory()` for tests in host apps.
 - Ruvelo house style UI: light and dark, scoped styles, themable through CSS variables.
 
-[Unreleased]: https://github.com/Ruvelo/laravel-comments/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/Ruvelo/laravel-comments/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/Ruvelo/laravel-comments/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Ruvelo/laravel-comments/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Ruvelo/laravel-comments/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Ruvelo/laravel-comments/releases/tag/v1.0.0

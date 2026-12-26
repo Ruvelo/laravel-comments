@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ruvelo\Comments\Concerns;
 
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
@@ -42,6 +43,16 @@ trait HasComments
     public function scopeWithCommentsCount(Builder $query): void
     {
         $query->withCount(['comments as comments_count' => fn (Builder $comments) => $comments->whereNotNull('approved_at')]);
+    }
+
+    /**
+     * Whether this person (null for guests) may read the comments, through
+     * the routes and the JSON API. A `comments-view` gate, when you define
+     * one, decides instead.
+     */
+    public function commentsAreVisibleTo(?Authenticatable $user): bool
+    {
+        return true;
     }
 
     /**

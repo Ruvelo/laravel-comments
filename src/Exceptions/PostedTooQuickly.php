@@ -13,6 +13,6 @@ final class PostedTooQuickly extends CommentsException
 {
     public function __construct()
     {
-        parent::__construct('That was quick! Give it a moment, then post again.');
+        parent::__construct(__('comments::comments.errors.too_quick'));
     }
 }

@@ -11,6 +11,6 @@ final class InvalidReaction extends CommentsException
 {
     public function __construct(public readonly string $emoji)
     {
-        parent::__construct('Pick one of the offered reactions.');
+        parent::__construct(__('comments::comments.errors.invalid_reaction'));
     }
 }

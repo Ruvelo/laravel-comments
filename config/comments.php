@@ -102,7 +102,8 @@ return [
     | a request). Moderators skip all of them.
     |
     | - `rate_limit`: each author may post `max` comments every `minutes`,
-    |   and each IP address `ip_max`. Null turns either off.
+    |   and each IP address `ip_max`; and add or remove `reactions`
+    |   reactions a minute. Null turns any of them off.
     | - `honeypot` names a hidden field people never fill in; posts that
     |   fill it are quietly dropped. Null turns it off.
     | - `min_seconds`: the form carries an encrypted timestamp, and a post
@@ -123,6 +124,7 @@ return [
         'max' => 5,
         'minutes' => 1,
         'ip_max' => 20,
+        'reactions' => 30,
     ],
 
     'honeypot' => 'website',
@@ -278,6 +280,17 @@ return [
     */
 
     'table_prefix' => 'ruvelo_',
+
+    /*
+    | Delete spam and rejected (deleted) comments untouched for this many
+    | days when `model:prune` runs, with their reactions and mentions.
+    | Comments that have replies are kept. Null keeps everything. Schedule:
+    | Schedule::command('model:prune', ['--model' => [Comment::class]])->daily();
+    */
+
+    'prune' => [
+        'after_days' => null,
+    ],
 
     'run_migrations' => true,
 

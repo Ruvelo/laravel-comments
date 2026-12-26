@@ -21,6 +21,7 @@ class CommentsServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'comments');
+        $this->loadTranslationsFrom(__DIR__.'/../lang', 'comments');
 
         // <x-comments::thread :for="$post" />
         Blade::componentNamespace('Ruvelo\\Comments\\View\\Components', 'comments');
@@ -43,6 +44,10 @@ class CommentsServiceProvider extends ServiceProvider
             $this->publishes([
                 __DIR__.'/../resources/views' => resource_path('views/vendor/comments'),
             ], 'comments-views');
+
+            $this->publishes([
+                __DIR__.'/../lang' => $this->app->langPath('vendor/comments'),
+            ], 'comments-lang');
 
             $this->publishesMigrations([
                 __DIR__.'/../database/migrations' => database_path('migrations'),

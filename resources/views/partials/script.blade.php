@@ -1,9 +1,30 @@
-<script>
+@php
+    $commentsText = [
+        'none' => trans_choice('comments::comments.thread.count', 0),
+        'one' => trans_choice('comments::comments.thread.count', 1),
+        'many' => trans_choice('comments::comments.thread.count', 2, ['count' => ':count']),
+        'signIn' => __('comments::comments.thread.sign_in'),
+        'expired' => __('comments::comments.script.session_expired'),
+        'wrong' => __('comments::comments.script.went_wrong'),
+        'nothing' => __('comments::comments.script.nothing_to_preview'),
+        'rendering' => __('comments::comments.script.rendering'),
+        'previewFailed' => __('comments::comments.script.preview_failed'),
+        'previewOffline' => __('comments::comments.script.preview_offline'),
+        'save' => __('comments::comments.form.save'),
+        'mention' => __('comments::comments.script.people_to_mention'),
+        'confirmDelete' => __('comments::comments.script.confirm_delete'),
+        'offline' => __('comments::comments.script.offline'),
+    ];
+@endphp
+<script @if (\Illuminate\Support\Facades\Vite::cspNonce()) nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}" @endif>
     // ruvelo/laravel-comments: everything works as plain forms; this posts,
     // edits, deletes, reacts and previews in place instead of reloading.
     (() => {
         if (window.RuveloComments) return;
         window.RuveloComments = { version: 1 };
+
+        const t = @json($commentsText);
+        const esc = (text) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
         const headers = (form) => ({
             'Accept': 'application/json',
@@ -33,14 +54,14 @@
         const setCount = (root, count) => {
             if (typeof count !== 'number') return;
             root.querySelector('[data-comments-count]').textContent =
-                count === 0 ? 'No comments yet' : count === 1 ? '1 comment' : count.toLocaleString('en') + ' comments';
+                count === 0 ? t.none : count === 1 ? t.one : t.many.replace(':count', count.toLocaleString('en'));
             if (count > 0) root.querySelector('[data-comments-empty]')?.remove();
         };
         const errorFrom = (response, data) => {
             if (data.errors) return Object.values(data.errors)[0][0];
-            if (response.status === 401) return 'Sign in to comment.';
-            if (response.status === 419) return 'Your session expired. Reload the page and try again.';
-            return data.message || 'Something went wrong. Try again.';
+            if (response.status === 401) return t.signIn;
+            if (response.status === 419) return t.expired;
+            return data.message || t.wrong;
         };
 
         document.querySelectorAll('[data-comments]').forEach(enhance);
@@ -57,19 +78,19 @@
             if (tab === 'write') { textarea.focus(); return; }
 
             if (!textarea.value.trim()) {
-                pane.innerHTML = '<p class="comments-preview-empty">Nothing to preview yet.</p>';
+                pane.innerHTML = '<p class="comments-preview-empty">' + esc(t.nothing) + '</p>';
                 return;
             }
-            pane.innerHTML = '<p class="comments-preview-empty">Rendering preview…</p>';
+            pane.innerHTML = '<p class="comments-preview-empty">' + esc(t.rendering) + '</p>';
             const root = form.closest('[data-comments]');
             try {
                 const response = await fetch(root.dataset.commentsPreview, {
                     method: 'POST', headers: headers(form), body: new URLSearchParams({ body: textarea.value }),
                 });
                 const data = await response.json().catch(() => ({}));
-                pane.innerHTML = response.ok ? (data.html || '') : '<p class="comments-preview-empty">The preview didn’t load. Try again.</p>';
+                pane.innerHTML = response.ok ? (data.html || '') : '<p class="comments-preview-empty">' + esc(t.previewFailed) + '</p>';
             } catch {
-                pane.innerHTML = '<p class="comments-preview-empty">The preview didn’t load. Check your connection.</p>';
+                pane.innerHTML = '<p class="comments-preview-empty">' + esc(t.previewOffline) + '</p>';
             }
         };
 
@@ -112,7 +133,7 @@
             const textarea = form.querySelector('textarea');
             textarea.value = card.dataset.commentsSource || '';
             textarea.placeholder = '';
-            form.querySelector('button[type=submit]:not([data-comments-nojs])').textContent = 'Save changes';
+            form.querySelector('button[type=submit]:not([data-comments-nojs])').textContent = t.save;
             card.querySelector('.comments-body').hidden = true;
             card.querySelector('.comments-actions').hidden = true;
             card.querySelector('.comments-meta').after(form);
@@ -196,7 +217,7 @@
             list.className = 'comments-suggest';
             list.id = textarea.id + '-mentions';
             list.setAttribute('role', 'listbox');
-            list.setAttribute('aria-label', 'People to mention');
+            list.setAttribute('aria-label', t.mention);
             list.replaceChildren(...items.map((person, i) => {
                 const li = document.createElement('li');
                 li.id = list.id + '-' + i;
@@ -318,7 +339,7 @@
             if (submitter?.dataset.commentsNojs !== undefined && submitter?.value === 'preview') return;
 
             event.preventDefault();
-            if (kind === 'delete' && !confirm('Delete this comment? Replies to it stay.')) return;
+            if (kind === 'delete' && !confirm(t.confirmDelete)) return;
             if (form.dataset.commentsBusy) return;
 
             const body = new FormData(form);
@@ -334,7 +355,7 @@
                 if (!response.ok) { setError(form, errorFrom(response, data)); return; }
                 done[kind](form, data, root, submitter);
             } catch {
-                setError(form, 'Couldn’t reach the server. Check your connection and try again.');
+                setError(form, t.offline);
             } finally {
                 delete form.dataset.commentsBusy;
                 form.querySelectorAll('button[type=submit]').forEach((button) => { button.disabled = false; });

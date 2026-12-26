@@ -6,7 +6,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title') · {{ config('app.name') }}</title>
     @include('comments::partials.styles')
-    <style>
+    <style @if (\Illuminate\Support\Facades\Vite::cspNonce()) nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}" @endif>
         body { margin: 0; background: #fff; }
         @media (prefers-color-scheme: dark) { body { background: #11111c; } }
         body::before { content: ""; position: fixed; inset: 0 0 auto; height: 3px; z-index: 20; background: linear-gradient(90deg, #3d4eff, #a78bfa); }
@@ -26,7 +26,7 @@
         <header class="comments-bar">
             <span class="comments-mark" aria-hidden="true">{{ mb_strtoupper(mb_substr((string) config('app.name'), 0, 1)) }}</span>
             <a href="{{ url('/') }}">{{ config('app.name') }}</a>
-            <span class="comments-crumb">/ Comments</span>
+            <span class="comments-crumb">{{ __('comments::comments.moderation.crumb') }}</span>
         </header>
         <main class="comments-shell">
             @yield('content')

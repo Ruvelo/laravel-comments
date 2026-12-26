@@ -20,15 +20,15 @@ class ListComments extends ListRecords
     public function getTabs(): array
     {
         return [
-            'pending' => Tab::make('Waiting')
+            'pending' => Tab::make(__('comments::comments.status.pending'))
                 ->modifyQueryUsing(fn (Builder $query) => $query->whereNull($query->qualifyColumn('deleted_at'))->scopes('pending'))
                 ->badge(fn (): int => Comment::query()->pending()->count()),
-            'spam' => Tab::make('Spam')
+            'spam' => Tab::make(__('comments::comments.status.spam'))
                 ->modifyQueryUsing(fn (Builder $query) => $query->whereNull($query->qualifyColumn('deleted_at'))->scopes('spam'))
                 ->badge(fn (): int => Comment::query()->spam()->count()),
-            'approved' => Tab::make('Approved')
+            'approved' => Tab::make(__('comments::comments.status.approved'))
                 ->modifyQueryUsing(fn (Builder $query) => $query->whereNull($query->qualifyColumn('deleted_at'))->scopes('approved')),
-            'deleted' => Tab::make('Deleted')
+            'deleted' => Tab::make(__('comments::comments.status.deleted'))
                 ->modifyQueryUsing(fn (Builder $query) => $query->whereNotNull($query->qualifyColumn('deleted_at'))),
         ];
     }
