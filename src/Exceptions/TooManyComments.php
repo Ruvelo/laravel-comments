@@ -11,9 +11,11 @@ final class TooManyComments extends CommentsException
 {
     public function __construct(public readonly int $retryAfter)
     {
-        $wait = $retryAfter < 60 ? $retryAfter.' seconds' : (int) ceil($retryAfter / 60).' minutes';
+        $wait = $retryAfter < 60
+            ? __('comments::comments.errors.seconds', ['count' => $retryAfter])
+            : __('comments::comments.errors.minutes', ['count' => (int) ceil($retryAfter / 60)]);
 
-        parent::__construct("You’re posting quickly. Try again in {$wait}.");
+        parent::__construct(__('comments::comments.errors.too_many', ['wait' => $wait]));
     }
 
     public function status(): int

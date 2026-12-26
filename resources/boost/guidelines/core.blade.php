@@ -52,6 +52,7 @@ Every write through the routes goes through a gate. Define one with the same nam
 
 | Gate | Arguments | Default |
 |---|---|---|
+| `comments-view` | `$user, $commentable` | Everyone, unless the commentable's `commentsAreVisibleTo($user)` returns false. Reading a thread, posting, reacting and permalinks answer 404 when it fails |
 | `comments-create` | `$user, $commentable` | Any signed-in user |
 | `comments-update` | `$user, $comment` | The author, within `edit_window` |
 | `comments-delete` | `$user, $comment` | The author, or a moderator |

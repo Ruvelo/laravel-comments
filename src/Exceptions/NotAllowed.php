@@ -9,9 +9,9 @@ namespace Ruvelo\Comments\Exceptions;
  */
 final class NotAllowed extends CommentsException
 {
-    public function __construct(public readonly string $ability, string $message = 'You can’t do that.')
+    public function __construct(public readonly string $ability, ?string $message = null)
     {
-        parent::__construct($message);
+        parent::__construct($message ?? __('comments::comments.errors.not_allowed'));
     }
 
     public function status(): int

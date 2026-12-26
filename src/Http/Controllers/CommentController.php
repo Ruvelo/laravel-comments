@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ruvelo\Comments\Http\Controllers;
 
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -40,8 +41,8 @@ class CommentController extends Controller
      */
     public function index(Request $request, string $type, string $id): AnonymousResourceCollection
     {
-        $commentable = $this->commentable($type, $id);
         $viewer = $request->user();
+        $commentable = $this->commentable($type, $id, $viewer);
 
         $comments = Comments::thread(
             $commentable,
@@ -64,8 +65,8 @@ class CommentController extends Controller
      */
     public function store(Request $request, string $type, string $id): JsonResponse|RedirectResponse
     {
-        $commentable = $this->commentable($type, $id);
         $user = $request->user();
+        $commentable = $this->commentable($type, $id, $user);
 
         Comments::authorize('comments-create', $user, $commentable);
 
@@ -92,7 +93,7 @@ class CommentController extends Controller
             return $this->quietlyDropped($request);
         }
 
-        $message = $comment->isApproved() ? 'Comment posted.' : 'Thanks! Your comment will appear once a moderator approves it.';
+        $message = $comment->isApproved() ? __('comments::comments.messages.posted') : __('comments::comments.messages.held');
 
         if (! $request->expectsJson()) {
             return $this->back($comment, $message);
@@ -117,6 +118,7 @@ class CommentController extends Controller
     public function show(string $commentId): RedirectResponse
     {
         $comment = Comment::withTrashed()->with('commentable')->findOrFail($commentId);
+        $this->ensureVisible($comment->commentable, auth()->user());
         $url = Commentables::call($comment->commentable, 'commentUrl');
 
         abort_unless(is_string($url) && $url !== '', 404);
@@ -141,7 +143,7 @@ class CommentController extends Controller
 
         Comments::update($comment, $data['body']);
 
-        return $this->respond($request, $comment, 'Comment updated.');
+        return $this->respond($request, $comment, __('comments::comments.messages.updated'));
     }
 
     /**
@@ -155,7 +157,7 @@ class CommentController extends Controller
         Comments::authorize('comments-delete', $user, $comment);
         Comments::delete($comment, $user instanceof Model ? $user : null);
 
-        return $this->respond($request, $comment, 'Comment deleted.');
+        return $this->respond($request, $comment, __('comments::comments.messages.deleted'));
     }
 
     /**
@@ -166,7 +168,12 @@ class CommentController extends Controller
         $comment = $this->find($commentId);
         $user = $request->user();
 
+        $this->ensureVisible($comment->commentable, $user);
         Comments::authorize('comments-react', $user, $comment);
+
+        if (! Comments::canModerate($user)) {
+            $this->throttleReactions($request);
+        }
 
         $data = $request->validate(['emoji' => ['required', 'string', 'max:32']]);
 
@@ -216,13 +223,27 @@ class CommentController extends Controller
         ]);
     }
 
-    private function commentable(string $type, string $id): Model
+    private function commentable(string $type, string $id, ?Authenticatable $viewer): Model
     {
         try {
-            return Commentables::find($type, $id);
+            $commentable = Commentables::find($type, $id);
         } catch (NotCommentable) {
             abort(404);
         }
+
+        $this->ensureVisible($commentable, $viewer);
+
+        return $commentable;
+    }
+
+    /**
+     * Comments on something the viewer may not see answer 404, as if the
+     * thread didn't exist: the `comments-view` gate when you define one,
+     * else the commentable's commentsAreVisibleTo().
+     */
+    private function ensureVisible(?Model $commentable, ?Authenticatable $viewer): void
+    {
+        abort_unless($commentable !== null && Comments::allows('comments-view', $viewer, $commentable), 404);
     }
 
     /**
@@ -255,8 +276,8 @@ class CommentController extends Controller
             'body' => ['required', 'string', 'max:'.$max],
             ...$rules,
         ], [
-            'body.required' => 'Write something before posting.',
-            'body.max' => 'Keep comments under '.number_format($max).' characters.',
+            'body.required' => __('comments::comments.errors.required'),
+            'body.max' => __('comments::comments.errors.too_long', ['max' => number_format($max)]),
         ]);
     }
 
@@ -270,7 +291,7 @@ class CommentController extends Controller
     private function quietlyDropped(Request $request): JsonResponse|RedirectResponse
     {
         return $request->expectsJson()
-            ? response()->json(['message' => 'Thanks.'], 202)
+            ? response()->json(['message' => __('comments::comments.messages.thanks')], 202)
             : back();
     }
 
@@ -344,6 +365,30 @@ class CommentController extends Controller
         foreach (array_keys($limits) as $key) {
             RateLimiter::hit($key, $decay);
         }
+    }
+
+    /**
+     * comments.rate_limit.reactions per author per minute. Null turns it
+     * off.
+     *
+     * @throws TooManyComments
+     */
+    private function throttleReactions(Request $request): void
+    {
+        $max = config('comments.rate_limit.reactions', 30);
+
+        if ($max === null) {
+            return;
+        }
+
+        $user = $this->author($request);
+        $key = 'comments-react:'.$user->getMorphClass().':'.$user->getKey();
+
+        if (RateLimiter::tooManyAttempts($key, (int) $max)) {
+            throw new TooManyComments(RateLimiter::availableIn($key));
+        }
+
+        RateLimiter::hit($key, 60);
     }
 
     private function respond(Request $request, Comment $comment, string $message): JsonResponse|RedirectResponse

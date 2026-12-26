@@ -10,8 +10,8 @@ namespace Ruvelo\Comments\Exceptions;
  */
 final class InvalidParent extends CommentsException
 {
-    public function __construct(string $message = 'That comment can’t be replied to.')
+    public function __construct(?string $message = null)
     {
-        parent::__construct($message);
+        parent::__construct($message ?? __('comments::comments.errors.invalid_parent'));
     }
 }

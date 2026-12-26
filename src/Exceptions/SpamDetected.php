@@ -12,6 +12,6 @@ final class SpamDetected extends CommentsException
 {
     public function __construct(public readonly string $checker)
     {
-        parent::__construct('That comment looks like spam, so it wasn’t posted.');
+        parent::__construct(__('comments::comments.errors.spam'));
     }
 }

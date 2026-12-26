@@ -211,7 +211,7 @@ class ThreadViewTest extends TestCase
         $this->assertStringContainsString('class="comments mt-8" data-theme="light"', $html);
         $twice = view('two-threads', ['post' => $post])->render();
         $this->assertSame(1, substr_count($twice, '--comments-accent: #3d4eff'));
-        $this->assertSame(1, substr_count($twice, '<script>'));
+        $this->assertSame(1, substr_count($twice, '<script'));
     }
 
     public function test_a_custom_gate_can_stop_people_commenting(): void

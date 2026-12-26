@@ -1,4 +1,4 @@
-<style>
+<style @if (\Illuminate\Support\Facades\Vite::cspNonce()) nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}" @endif>
     /* ruvelo/laravel-comments. Everything is scoped to .comments; override
        any --comments-* variable on .comments to re-theme. */
     .comments {

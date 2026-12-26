@@ -67,7 +67,7 @@ class CommentPosted extends Notification
 
         $url = Comments::url($this->comment);
 
-        return $url === null ? $mail : $mail->action('View the comment', $url);
+        return $url === null ? $mail : $mail->action(__('comments::comments.notifications.view'), $url);
     }
 
     /**
@@ -85,12 +85,12 @@ class CommentPosted extends Notification
         $who = $this->comment->authorName();
 
         if ($this->kind($notifiable) === 'reply') {
-            return "{$who} replied to your comment";
+            return __('comments::comments.notifications.replied', ['who' => $who]);
         }
 
         $title = Commentables::call($this->comment->commentable, 'commentTitle');
 
-        return is_string($title) ? "{$who} commented on “{$title}”" : "{$who} commented";
+        return is_string($title) ? __('comments::comments.notifications.commented_on', ['who' => $who, 'title' => $title]) : __('comments::comments.notifications.commented', ['who' => $who]);
     }
 
     /**

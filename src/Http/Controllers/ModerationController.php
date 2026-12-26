@@ -69,7 +69,7 @@ class ModerationController extends Controller
             return (new CommentResource($comment->load(['author', 'commentable'])))->response();
         }
 
-        return back()->with('comments.status', 'Comment approved.');
+        return back()->with('comments.status', __('comments::comments.messages.approved'));
     }
 
     public function spam(Request $request, string $commentId): JsonResponse|RedirectResponse
@@ -83,7 +83,7 @@ class ModerationController extends Controller
             return (new CommentResource($comment->load(['author', 'commentable'])))->response();
         }
 
-        return back()->with('comments.status', 'Comment marked as spam.');
+        return back()->with('comments.status', __('comments::comments.messages.marked_spam'));
     }
 
     public function reject(Request $request, string $commentId): JsonResponse|RedirectResponse
@@ -98,6 +98,6 @@ class ModerationController extends Controller
             return (new CommentResource($comment->load(['author', 'commentable'])))->response();
         }
 
-        return back()->with('comments.status', 'Comment rejected.');
+        return back()->with('comments.status', __('comments::comments.messages.rejected'));
     }
 }

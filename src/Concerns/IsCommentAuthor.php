@@ -24,7 +24,7 @@ trait IsCommentAuthor
     {
         $name = $this->getAttribute(config('comments.author_name_attribute', 'name'));
 
-        return is_scalar($name) && (string) $name !== '' ? (string) $name : 'Someone';
+        return is_scalar($name) && (string) $name !== '' ? (string) $name : __('comments::comments.comment.someone');
     }
 
     public function commentAuthorAvatarUrl(): ?string

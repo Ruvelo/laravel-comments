@@ -22,6 +22,6 @@ class MentionedInComment extends CommentPosted
         $who = $this->comment->authorName();
         $title = Commentables::call($this->comment->commentable, 'commentTitle');
 
-        return is_string($title) ? "{$who} mentioned you on “{$title}”" : "{$who} mentioned you";
+        return is_string($title) ? __('comments::comments.notifications.mentioned_on', ['who' => $who, 'title' => $title]) : __('comments::comments.notifications.mentioned', ['who' => $who]);
     }
 }

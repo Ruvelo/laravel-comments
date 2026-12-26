@@ -22,6 +22,8 @@
 
 Comments for any Eloquent model: threaded replies, Markdown and reactions, in one Blade component.
 
+Built to [the Ruvelo Five](https://ruvelo.github.io/#five): compact, correct, clear, complete, customisable.
+
 ## Quick start
 
 ```
@@ -195,6 +197,7 @@ All optional; `HasComments` provides defaults.
 
 | Method | Default | |
 |---|---|---|
+| `commentsAreVisibleTo(?Authenticatable $user): bool` | `true` | Return `false` to hide the thread from this person (`null` for guests): the thread's JSON, posting, reacting and permalinks answer 404. A `comments-view` gate, when defined, decides instead |
 | `commentsAreOpen(): bool` | `true` | Return `false` to close the thread. Existing comments stay visible |
 | `commentUrl(): ?string` | `null` | Where the model lives. Used by permalinks, notifications and the moderation page |
 | `commentTitle(): string` | its `title`, `name` or "Post #12" | How the model is named in notifications and moderation |
@@ -206,6 +209,7 @@ Every write goes through a gate. Define a gate with the same name to decide your
 
 | Gate | Arguments | Default |
 |---|---|---|
+| `comments-view` | `$user, $commentable` | Everyone, unless the commentable's `commentsAreVisibleTo()` says no. Checked by the routes (reading the thread, posting, reacting, permalinks), which answer 404 when it fails |
 | `comments-create` | `$user, $commentable` | Any signed-in user |
 | `comments-update` | `$user, $comment` | The author, within `edit_window` |
 | `comments-delete` | `$user, $comment` | The author, or a moderator |
@@ -217,7 +221,10 @@ use Illuminate\Support\Facades\Gate;
 
 Gate::define('comments-moderate', fn ($user) => $user->is_admin);
 Gate::define('comments-create', fn ($user, $post) => $user->hasVerifiedEmail());
+Gate::define('comments-view', fn (?User $user, $post) => $post->isPublished() || $user?->can('view', $post));
 ```
+
+`GET /comments/threads/{type}/{id}` serves any commentable model listed in `commentables`, by id. If some of those models are private (drafts, members-only pages), define `comments-view` or `commentsAreVisibleTo()` so their comments stay private too. The Blade component renders on your own page, so it shows the thread whenever you render it.
 
 ## Moderation
 
@@ -355,6 +362,32 @@ php artisan vendor:publish --tag=comments-views
 
 They land in `resources/views/vendor/comments`: `components/thread.blade.php`, the `partials/` it's built from (one comment, the form, reactions, styles and script), and `moderation.blade.php`. To put the moderation page inside your app's chrome, set `layout` to your layout view; the page fills the `layout_section` section.
 
+The inline `<style>` and `<script>` tags carry your [CSP nonce](https://laravel.com/docs/vite#content-security-policy-csp-nonce) when you set one with `Vite::useCspNonce()`, so a strict Content Security Policy doesn't block them.
+
+## Translations
+
+Every string the thread, the moderation page, the messages, the notifications and the Filament resource show comes from `lang/en/comments.php`. To translate or reword them, publish the file:
+
+```
+php artisan vendor:publish --tag=comments-lang
+```
+
+It lands in `lang/vendor/comments/en/comments.php`; copy the `en` folder to your locale (`fr`, `de`…) and translate the values. The thread's script gets its strings from the same file.
+
+## Pruning old spam
+
+Spam and rejected comments stay in the table, so moderators can look back. To delete them after a while, set `prune.after_days` and schedule Laravel's pruning for the model:
+
+```php
+// config/comments.php
+'prune' => ['after_days' => 90],
+
+// routes/console.php
+Schedule::command('model:prune', ['--model' => [\Ruvelo\Comments\Models\Comment::class]])->daily();
+```
+
+Comments marked as spam, or rejected or deleted, and untouched for that many days are deleted for good, with their reactions and mentions. A deleted comment that has replies is kept, so its thread stays whole. With `after_days` at `null` (the default), `model:prune` deletes nothing.
+
 ## For developers
 
 ### PHP API
@@ -464,7 +497,32 @@ class User extends Authenticatable
 Comments::notifyUsing(fn (User $user, CommentPosted $notification) => ! $user->is_suspended);
 ```
 
-Someone who turns mentions off still hears about replies to their own comments. To change the wording, extend a class and name yours in `notifications.classes`.
+Someone who turns mentions off still hears about replies to their own comments. To change the wording, extend a class and name yours in `notifications.classes`, or translate the strings (see [Translations](#translations)).
+
+Notifications are sent while the comment is saved. To send them from your queue instead, extend the classes, implement `ShouldQueue`, and name yours in `notifications.classes`:
+
+```php
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Ruvelo\Comments\Notifications\CommentPosted;
+use Ruvelo\Comments\Notifications\MentionedInComment;
+
+class QueuedCommentPosted extends CommentPosted implements ShouldQueue
+{
+    use Queueable;
+}
+
+class QueuedMention extends MentionedInComment implements ShouldQueue
+{
+    use Queueable;
+}
+
+// config/comments.php
+'notifications' => [
+    // ...
+    'classes' => ['comment' => QueuedCommentPosted::class, 'mention' => QueuedMention::class],
+],
+```
 
 ### Mentions
 
@@ -586,6 +644,7 @@ php artisan vendor:publish --tag=comments-config
 | `require_approval` | `false` | Hold new comments for a moderator |
 | `rate_limit.max` / `.minutes` | `5` / `1` | Comments per author per window, through the routes. `max => null` turns it off |
 | `rate_limit.ip_max` | `20` | Comments per IP address in the same window. `null` turns it off |
+| `rate_limit.reactions` | `30` | Reactions added or removed per author per minute, through the routes. `null` turns it off |
 | `honeypot` | `website` | Hidden field name; posts that fill it are dropped. `null` turns it off |
 | `min_seconds` | `3` | Minimum seconds between showing the form and posting it. `0` turns it off |
 | `max_links` | `null` | Most links a comment may have (mentions don't count). `null` turns it off |
@@ -614,6 +673,7 @@ php artisan vendor:publish --tag=comments-config
 | `layout_section` | `content` | The section the moderation page fills in your layout |
 | `table_prefix` | `ruvelo_` | Tables are `ruvelo_comments`, `ruvelo_comment_reactions` and `ruvelo_comment_mentions`, clear of any `comments` table your app already has |
 | `run_migrations` | `true` | Set to `false` if you publish and run the migrations yourself |
+| `prune.after_days` | `null` | Delete spam and rejected comments this old with `model:prune`; `null` keeps them |
 
 If you published the config before 1.2, new top-level keys (`min_seconds`, `max_links`, `links_action`, `spam`) take their defaults automatically. New keys inside arrays you've published (`rate_limit.ip_max`, `mentions.url`, `mentions.autocomplete`, `notifications.replies`, `.icons`, `.classes`) behave as listed above when missing, except `rate_limit.ip_max`, which stays off until you add it.
 

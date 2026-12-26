@@ -428,11 +428,13 @@ final class Comments
     }
 
     /**
-     * Whether the user may do something. Abilities: comments-create
-     * (commentable), comments-update, comments-delete and comments-react
-     * (comment), comments-moderate. Define a gate with the same name to
-     * decide yourself; otherwise the defaults apply:
+     * Whether the user may do something. Abilities: comments-view and
+     * comments-create (commentable), comments-update, comments-delete and
+     * comments-react (comment), comments-moderate. Define a gate with the
+     * same name to decide yourself; otherwise the defaults apply:
      *
+     * - view: everyone, unless the commentable's commentsAreVisibleTo($user)
+     *   returns false
      * - create, react: any signed-in user
      * - update: the author, within comments.edit_window
      * - delete: the author, or a moderator
@@ -449,6 +451,7 @@ final class Comments
         $own = $comment !== null && $user instanceof Model && $comment->isAuthoredBy($user);
 
         return match ($ability) {
+            'comments-view' => $subject instanceof Model && Commentables::call($subject, 'commentsAreVisibleTo', true, $user) !== false,
             'comments-create' => $user !== null,
             'comments-react' => $user !== null && $comment !== null && ! $comment->trashed() && $comment->isApproved(),
             'comments-update' => $own && ! $comment->trashed() && self::withinEditWindow($comment),
@@ -603,7 +606,7 @@ final class Comments
         }
 
         if ($parent->trashed() || $parent->isHeld()) {
-            throw new InvalidParent('That comment was deleted or isn’t published yet, so it can’t be replied to.');
+            throw new InvalidParent(__('comments::comments.errors.parent_unavailable'));
         }
 
         while ($parent !== null && $parent->depth >= self::maxDepth() - 1) {

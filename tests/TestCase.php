@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 namespace Ruvelo\Comments\Tests;
 
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Schema;
 use Orchestra\Testbench\TestCase as Orchestra;
 use Ruvelo\Comments\Comments;
 use Ruvelo\Comments\CommentsServiceProvider;
@@ -32,39 +30,47 @@ abstract class TestCase extends Orchestra
         $app['config']->set('app.key', 'base64:'.base64_encode(str_repeat('c', 32)));
         $app['config']->set('app.url', 'https://app.test');
         $app['config']->set('database.default', 'testing');
+        $app['config']->set('database.connections.testing', self::database());
         $app['config']->set('auth.providers.users.model', User::class);
         $app['config']->set('comments.commentables', ['post' => Post::class]);
     }
 
+    /**
+     * SQLite in memory, or the MySQL, MariaDB or PostgreSQL that
+     * DB_CONNECTION names (CI runs the suite on each).
+     *
+     * @return array<string, mixed>
+     */
+    private static function database(): array
+    {
+        $driver = getenv('DB_CONNECTION') ?: 'sqlite';
+        $driver = $driver === 'testing' ? 'sqlite' : $driver;
+
+        if ($driver === 'sqlite') {
+            return ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '', 'foreign_key_constraints' => true];
+        }
+
+        return [
+            'driver' => $driver,
+            'host' => getenv('DB_HOST') ?: '127.0.0.1',
+            'port' => getenv('DB_PORT') ?: ($driver === 'pgsql' ? '5432' : '3306'),
+            'database' => getenv('DB_DATABASE') ?: 'comments_test',
+            'username' => getenv('DB_USERNAME') ?: 'root',
+            'password' => getenv('DB_PASSWORD') ?: '',
+            'charset' => $driver === 'pgsql' ? 'utf8' : 'utf8mb4',
+            'collation' => $driver === 'pgsql' ? null : 'utf8mb4_unicode_ci',
+            'prefix' => '',
+            'strict' => true,
+        ];
+    }
+
+    /**
+     * The app's tables (users, posts, notifications) are a fixture
+     * migration, so RefreshDatabase builds them with the package's.
+     */
     protected function defineDatabaseMigrations(): void
     {
-        Schema::create('users', function (Blueprint $table) {
-            $table->id();
-            $table->string('name');
-            $table->string('username')->nullable();
-            $table->string('email')->unique();
-            $table->string('avatar')->nullable();
-            $table->string('password');
-            $table->rememberToken();
-            $table->timestamps();
-        });
-
-        Schema::create('posts', function (Blueprint $table) {
-            $table->id();
-            $table->string('title');
-            $table->boolean('closed')->default(false);
-            $table->foreignId('user_id')->nullable();
-            $table->timestamps();
-        });
-
-        Schema::create('notifications', function (Blueprint $table) {
-            $table->uuid('id')->primary();
-            $table->string('type');
-            $table->morphs('notifiable');
-            $table->text('data');
-            $table->timestamp('read_at')->nullable();
-            $table->timestamps();
-        });
+        $this->app->afterResolving('migrator', fn ($migrator) => $migrator->path(__DIR__.'/Fixtures/migrations'));
 
         // The page the thread lives on, for redirects back.
         Route::middleware('web')->get('/posts/{post}', fn (Post $post) => view('thread-page', ['post' => $post]));

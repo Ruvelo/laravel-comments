@@ -72,7 +72,7 @@ class BoostGuidelinesTest extends TestCase
     {
         preg_match_all('/^\| `(comments-[a-z]+)` \|/m', $this->source(), $matches);
 
-        $this->assertSame(['comments-create', 'comments-update', 'comments-delete', 'comments-react', 'comments-moderate'], $matches[1]);
+        $this->assertSame(['comments-view', 'comments-create', 'comments-update', 'comments-delete', 'comments-react', 'comments-moderate'], $matches[1]);
 
         $source = implode("\n", array_map(fn (string $file): string => (string) file_get_contents($file), $this->phpFiles(__DIR__.'/../../src')));
 

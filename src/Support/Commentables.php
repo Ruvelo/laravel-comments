@@ -75,8 +75,8 @@ final class Commentables
     /**
      * Calls one of HasComments' optional hooks, if the model has it.
      */
-    public static function call(?Model $commentable, string $method, mixed $default = null): mixed
+    public static function call(?Model $commentable, string $method, mixed $default = null, mixed ...$arguments): mixed
     {
-        return $commentable !== null && method_exists($commentable, $method) ? $commentable->{$method}() : $default;
+        return $commentable !== null && method_exists($commentable, $method) ? $commentable->{$method}(...$arguments) : $default;
     }
 }

@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Prunable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -56,6 +57,7 @@ class Comment extends Model
     /** @use HasFactory<CommentFactory> */
     use HasFactory;
 
+    use Prunable;
     use SoftDeletes;
 
     protected $guarded = ['id'];
@@ -81,7 +83,36 @@ class Comment extends Model
             if (Schema::hasMentions()) {
                 Mention::query()->where('comment_id', $comment->id)->delete();
             }
+
+            Reaction::query()->where('comment_id', $comment->id)->delete();
         });
+    }
+
+    /**
+     * Spam and rejected (deleted) comments untouched for
+     * `comments.prune.after_days`, when `model:prune` runs. Comments that
+     * have replies are kept, so threads stay whole. Nothing while the
+     * setting is null (the default).
+     *
+     * @return Builder<self>
+     */
+    public function prunable(): Builder
+    {
+        $days = config('comments.prune.after_days');
+
+        if (! is_numeric($days) || (int) $days < 1) {
+            return self::query()->whereRaw('1 = 0');
+        }
+
+        $table = $this->getTable();
+
+        return self::query()
+            ->withTrashed()
+            ->where(fn (Builder $query) => Schema::hasStatus()
+                ? $query->where('status', self::SPAM)->orWhereNotNull('deleted_at')
+                : $query->whereNotNull('deleted_at'))
+            ->where('updated_at', '<', Carbon::now()->subDays((int) $days))
+            ->whereNotExists(fn ($replies) => $replies->from($table, 'replies')->whereColumn('replies.parent_id', $table.'.id'));
     }
 
     protected static function newFactory(): CommentFactory
@@ -299,7 +330,7 @@ class Comment extends Model
     public static function nameOf(?Model $person): string
     {
         if ($person === null) {
-            return 'Deleted user';
+            return __('comments::comments.comment.deleted_user');
         }
 
         if ($person instanceof CommentAuthor) {
@@ -308,7 +339,7 @@ class Comment extends Model
 
         $name = $person->getAttribute(config('comments.author_name_attribute', 'name'));
 
-        return is_scalar($name) && (string) $name !== '' ? (string) $name : 'Someone';
+        return is_scalar($name) && (string) $name !== '' ? (string) $name : __('comments::comments.comment.someone');
     }
 
     public static function initialsOf(string $name): string

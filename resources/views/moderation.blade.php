@@ -1,6 +1,6 @@
 @extends(config('comments.layout') ?? 'comments::layout')
 
-@section('title', 'Moderation')
+@section('title', __('comments::comments.moderation.title'))
 
 @section(config('comments.layout_section', 'content'))
     @once
@@ -9,7 +9,7 @@
         @endunless
     @endonce
     <div class="comments comments-moderation">
-        <style>
+        <style @if (\Illuminate\Support\Facades\Vite::cspNonce()) nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}" @endif>
             .comments-moderation .comments-tabs-nav { display: flex; flex-wrap: wrap; gap: .25rem; margin: 0 0 1.5rem; border-bottom: 1px solid var(--comments-line); }
             .comments-moderation .comments-tabs-nav a { display: inline-flex; align-items: center; gap: .5rem; margin-bottom: -1px; padding: .6rem .85rem; border-bottom: 2px solid transparent; color: var(--comments-text-2); font-weight: 500; font-size: .9rem; }
             .comments-moderation .comments-tabs-nav a:hover { color: var(--comments-ink); text-decoration: none; }
@@ -25,23 +25,23 @@
             .comments-decide form { margin: 0; }
         </style>
 
-        <h1>Moderation</h1>
-        <p class="comments-lede">{{ $counts['pending'] === 0 && $counts['spam'] === 0 ? 'Nothing is waiting. New comments that need approval, and comments flagged as spam, show up here.' : 'Approve comments to publish them, mark them as spam, or reject them to delete them.' }}</p>
+        <h1>{{ __('comments::comments.moderation.title') }}</h1>
+        <p class="comments-lede">{{ $counts['pending'] === 0 && $counts['spam'] === 0 ? __('comments::comments.moderation.lede_empty') : __('comments::comments.moderation.lede') }}</p>
 
         @if (session('comments.status'))
             <p class="comments-flash" role="status">{{ session('comments.status') }}</p>
         @endif
 
-        <nav class="comments-tabs-nav" aria-label="Comment status">
+        <nav class="comments-tabs-nav" aria-label="{{ __('comments::comments.moderation.nav') }}">
             @foreach ($statuses as $key => $label)
                 <a href="{{ route('comments.moderation', $key === 'pending' ? [] : ['status' => $key]) }}" @if ($status === $key) aria-current="page" @endif>
-                    {{ $label }} <span class="comments-count">{{ number_format($counts[$key]) }}</span>
+                    {{ __('comments::comments.status.'.$key) }} <span class="comments-count">{{ number_format($counts[$key]) }}</span>
                 </a>
             @endforeach
         </nav>
 
         @if ($comments->isEmpty())
-            <p class="comments-empty">{{ match ($status) { 'approved' => 'No approved comments yet.', 'deleted' => 'No deleted comments.', 'spam' => 'No spam. Comments flagged by the spam checks wait here.', default => 'You’re all caught up. Nothing is waiting for approval.' } }}</p>
+            <p class="comments-empty">{{ match ($status) { 'approved' => __('comments::comments.moderation.empty_approved'), 'deleted' => __('comments::comments.moderation.empty_deleted'), 'spam' => __('comments::comments.moderation.empty_spam'), default => __('comments::comments.moderation.empty_pending') } }}</p>
         @else
             <ol class="comments-queue">
                 @foreach ($comments as $comment)
@@ -57,23 +57,23 @@
                                 <span class="comments-author">{{ $comment->authorName() }}</span>
                                 <time datetime="{{ $comment->created_at->toIso8601String() }}" title="{{ $comment->created_at->toDayDateTimeString() }}">{{ $comment->created_at->diffForHumans() }}</time>
                                 @if ($comment->trashed())
-                                    <span class="comments-chip comments-chip--pending">Deleted {{ $comment->deleted_at?->diffForHumans() }}</span>
+                                    <span class="comments-chip comments-chip--pending">{{ __('comments::comments.moderation.deleted_ago', ['when' => $comment->deleted_at?->diffForHumans()]) }}</span>
                                 @elseif ($comment->isSpam())
-                                    <span class="comments-chip comments-chip--pending">Spam{{ $comment->status_reason ? ' · '.$comment->status_reason : '' }}</span>
+                                    <span class="comments-chip comments-chip--pending">{{ __('comments::comments.moderation.spam') }}{{ $comment->status_reason ? ' · '.$comment->status_reason : '' }}</span>
                                 @elseif ($comment->isPending())
-                                    <span class="comments-chip comments-chip--pending">Waiting</span>
+                                    <span class="comments-chip comments-chip--pending">{{ __('comments::comments.moderation.waiting') }}</span>
                                 @endif
                             </header>
                             <p class="comments-where">
-                                {{ $comment->isReply() ? 'Reply' : 'Comment' }} on
+                                {{ $comment->isReply() ? __('comments::comments.moderation.reply_on') : __('comments::comments.moderation.comment_on') }}
                                 @if (is_string($url) && $url !== '')
-                                    <a href="{{ $url }}#{{ $comment->anchor() }}">{{ is_string($where) ? $where : 'this page' }}</a>
+                                    <a href="{{ $url }}#{{ $comment->anchor() }}">{{ is_string($where) ? $where : __('comments::comments.moderation.this_page') }}</a>
                                 @else
-                                    <strong>{{ is_string($where) ? $where : 'a deleted item' }}</strong>
+                                    <strong>{{ is_string($where) ? $where : __('comments::comments.moderation.deleted_item') }}</strong>
                                 @endif
                             </p>
                             @if ($comment->parent && ! $comment->parent->trashed())
-                                <p class="comments-reply-to">Replying to {{ $comment->parent->authorName() }}: “{{ $comment->parent->excerpt(120) }}”</p>
+                                <p class="comments-reply-to">{{ __('comments::comments.moderation.replying_to', ['name' => $comment->parent->authorName(), 'excerpt' => $comment->parent->excerpt(120)]) }}</p>
                             @endif
                             <div class="comments-body comments-prose">{!! $comment->html !!}</div>
                             @unless ($comment->trashed())
@@ -81,18 +81,18 @@
                                     @if ($comment->isHeld())
                                         <form method="post" action="{{ route('comments.approve', $comment) }}">
                                             @csrf
-                                            <button type="submit" class="comments-btn">{{ $comment->isSpam() ? 'Not spam: approve' : 'Approve' }}</button>
+                                            <button type="submit" class="comments-btn">{{ $comment->isSpam() ? __('comments::comments.moderation.not_spam_approve') : __('comments::comments.moderation.approve') }}</button>
                                         </form>
                                     @endif
                                     @unless ($comment->isSpam())
                                         <form method="post" action="{{ route('comments.spam', $comment) }}">
                                             @csrf
-                                            <button type="submit" class="comments-btn comments-btn--quiet">Spam</button>
+                                            <button type="submit" class="comments-btn comments-btn--quiet">{{ __('comments::comments.moderation.spam') }}</button>
                                         </form>
                                     @endunless
                                     <form method="post" action="{{ route('comments.reject', $comment) }}">
                                         @csrf
-                                        <button type="submit" class="comments-btn comments-btn--danger">{{ $comment->isHeld() ? 'Reject' : 'Delete' }}</button>
+                                        <button type="submit" class="comments-btn comments-btn--danger">{{ $comment->isHeld() ? __('comments::comments.moderation.reject') : __('comments::comments.moderation.delete') }}</button>
                                     </form>
                                 </div>
                             @endunless
@@ -102,10 +102,10 @@
             </ol>
 
             @if ($comments->hasPages())
-                <nav class="comments-pager" aria-label="Pages">
-                    @if ($comments->previousPageUrl()) <a href="{{ $comments->previousPageUrl() }}" rel="prev">← Previous</a> @else <span></span> @endif
-                    <span>Page {{ $comments->currentPage() }} of {{ $comments->lastPage() }}</span>
-                    @if ($comments->nextPageUrl()) <a href="{{ $comments->nextPageUrl() }}" rel="next">Next →</a> @else <span></span> @endif
+                <nav class="comments-pager" aria-label="{{ __('comments::comments.moderation.pages') }}">
+                    @if ($comments->previousPageUrl()) <a href="{{ $comments->previousPageUrl() }}" rel="prev">{{ __('comments::comments.moderation.previous') }}</a> @else <span></span> @endif
+                    <span>{{ __('comments::comments.thread.page', ['current' => $comments->currentPage(), 'last' => $comments->lastPage()]) }}</span>
+                    @if ($comments->nextPageUrl()) <a href="{{ $comments->nextPageUrl() }}" rel="next">{{ __('comments::comments.moderation.next') }}</a> @else <span></span> @endif
                 </nav>
             @endif
         @endif

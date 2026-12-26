@@ -13,7 +13,7 @@ final class CommentingClosed extends CommentsException
 {
     public function __construct(public readonly Model $commentable)
     {
-        parent::__construct('Comments are closed here.');
+        parent::__construct(__('comments::comments.errors.closed'));
     }
 
     public function status(): int

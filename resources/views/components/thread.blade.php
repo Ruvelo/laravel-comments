@@ -7,10 +7,10 @@
          data-comments data-comments-sort="{{ $ctx->sort }}" data-comments-preview="{{ route('comments.preview') }}"
          @if ($ctx->canCreate && $ctx->mentionSuggestions) data-comments-mentions="{{ route('comments.mentions') }}" @endif>
     <header class="comments-head">
-        <h2 class="comments-title" id="comments-title" data-comments-count>{{ match ($count) { 0 => 'No comments yet', 1 => '1 comment', default => number_format($count).' comments' } }}</h2>
+        <h2 class="comments-title" id="comments-title" data-comments-count>{{ trans_choice('comments::comments.thread.count', $count, ['count' => number_format($count)]) }}</h2>
         @if ($comments->total() > 1)
-            <nav class="comments-sort" aria-label="Sort comments">
-                @foreach (['oldest' => 'Oldest', 'newest' => 'Newest'] as $value => $label)
+            <nav class="comments-sort" aria-label="{{ __('comments::comments.thread.sort') }}">
+                @foreach (['oldest' => __('comments::comments.thread.oldest'), 'newest' => __('comments::comments.thread.newest')] as $value => $label)
                     <a href="{{ request()->fullUrlWithQuery(['comments_sort' => $value, 'comments_page' => null, 'comments_reply' => null, 'comments_edit' => null]) }}#comments" @if ($ctx->sort === $value) aria-current="true" @endif data-comments-sort-link="{{ $value }}">{{ $label }}</a>
                 @endforeach
             </nav>
@@ -20,7 +20,7 @@
     <p class="comments-flash" role="status" data-comments-flash @unless (session('comments.status')) hidden @endunless>{{ session('comments.status') }}</p>
 
     @if (! $ctx->open)
-        <p class="comments-closed">Comments are closed.</p>
+        <p class="comments-closed">{{ __('comments::comments.thread.closed') }}</p>
     @elseif ($ctx->canCreate)
         <div class="comments-compose">
             @php($me = $ctx->viewerModel())
@@ -36,15 +36,15 @@
     @elseif ($ctx->viewer === null)
         <p class="comments-signin">
             @if (Route::has('login'))
-                <a href="{{ route('login') }}">Sign in to comment</a> and join the conversation.
+                <a href="{{ route('login') }}">{{ __('comments::comments.thread.sign_in_link') }}</a> {{ __('comments::comments.thread.sign_in_rest') }}
             @else
-                Sign in to comment.
+                {{ __('comments::comments.thread.sign_in') }}
             @endif
         </p>
     @endif
 
     @if ($comments->isEmpty() && $comments->currentPage() === 1)
-        <p class="comments-empty" data-comments-empty>{{ $ctx->canCreate ? 'Start the conversation: be the first to comment.' : 'Nobody has commented yet.' }}</p>
+        <p class="comments-empty" data-comments-empty>{{ $ctx->canCreate ? __('comments::comments.thread.empty_can_comment') : __('comments::comments.thread.empty') }}</p>
     @endif
 
     <ol class="comments-list" data-comments-list>
@@ -54,15 +54,15 @@
     </ol>
 
     @if ($comments->hasPages())
-        <nav class="comments-pager" aria-label="More comments">
+        <nav class="comments-pager" aria-label="{{ __('comments::comments.thread.more') }}">
             @if ($comments->previousPageUrl())
-                <a href="{{ $comments->previousPageUrl() }}" rel="prev">← {{ $ctx->sort === 'newest' ? 'Newer' : 'Earlier' }} comments</a>
+                <a href="{{ $comments->previousPageUrl() }}" rel="prev">{{ $ctx->sort === 'newest' ? __('comments::comments.thread.newer') : __('comments::comments.thread.earlier') }}</a>
             @else
                 <span></span>
             @endif
-            <span>Page {{ $comments->currentPage() }} of {{ $comments->lastPage() }}</span>
+            <span>{{ __('comments::comments.thread.page', ['current' => $comments->currentPage(), 'last' => $comments->lastPage()]) }}</span>
             @if ($comments->nextPageUrl())
-                <a href="{{ $comments->nextPageUrl() }}" rel="next">{{ $ctx->sort === 'newest' ? 'Older' : 'Later' }} comments →</a>
+                <a href="{{ $comments->nextPageUrl() }}" rel="next">{{ $ctx->sort === 'newest' ? __('comments::comments.thread.older') : __('comments::comments.thread.later') }}</a>
             @else
                 <span></span>
             @endif
