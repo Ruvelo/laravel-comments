@@ -279,7 +279,7 @@
             create(form, data, root) {
                 const node = fragment(data.html);
                 if (node) {
-                    node.classList.add('is-new');
+                    node.classList.add('comments-item--new');
                     enhance(node);
                     const parent = data.data?.parent_id ? root.querySelector('#comment-' + data.data.parent_id) : null;
                     if (parent) {

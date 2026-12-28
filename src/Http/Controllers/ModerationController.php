@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\View\ViewException;
 use Ruvelo\Comments\Comments;
 use Ruvelo\Comments\Http\Resources\CommentResource;
 use Ruvelo\Comments\Models\Comment;
@@ -51,12 +52,22 @@ class ModerationController extends Controller
                 ->response();
         }
 
-        return response()->view('comments::moderation', [
-            'status' => $status,
-            'statuses' => self::STATUSES,
-            'counts' => $counts,
-            'comments' => $comments,
-        ]);
+        $data = ['status' => $status, 'statuses' => self::STATUSES, 'counts' => $counts, 'comments' => $comments];
+
+        if (! config('comments.layout.view') && ! is_string(config('comments.layout'))) {
+            return response()->view('comments::moderation', $data);
+        }
+
+        // Inside your layout, a layout that fails to render shows the page on
+        // its own instead, so the queue still opens. The failure is reported.
+        try {
+            return response(view('comments::moderation', $data)->render());
+        } catch (ViewException $e) {
+            report($e);
+            config(['comments.layout' => null]);
+
+            return response()->view('comments::moderation', $data);
+        }
     }
 
     public function approve(Request $request, string $commentId): JsonResponse|RedirectResponse

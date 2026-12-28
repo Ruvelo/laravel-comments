@@ -1,13 +1,8 @@
-@extends(config('comments.layout') ?? 'comments::layout')
+@extends('comments::layout')
 
 @section('title', __('comments::comments.moderation.title'))
 
-@section(config('comments.layout_section', 'content'))
-    @once
-        @unless (config('comments.layout') === null)
-            @include('comments::partials.styles')
-        @endunless
-    @endonce
+@section('content')
     <div class="comments comments-moderation">
         <style @if (\Illuminate\Support\Facades\Vite::cspNonce()) nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}" @endif>
             .comments-moderation .comments-tabs-nav { display: flex; flex-wrap: wrap; gap: .25rem; margin: 0 0 1.5rem; border-bottom: 1px solid var(--comments-line); }

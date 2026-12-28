@@ -1,44 +1,72 @@
 <style @if (\Illuminate\Support\Facades\Vite::cspNonce()) nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}" @endif>
+@if ($embedded ?? false)
+    /* The moderation page inside your layout: your site's colours through the --ruvelo-* variables, the rest worked out from them. */
+    :where(.ruvelo-comments) {
+        --comments-bg: var(--ruvelo-bg, #ffffff);
+        --comments-ink: var(--ruvelo-ink, #16162a);
+        --comments-line: var(--ruvelo-line, color-mix(in srgb, var(--comments-ink) 12%, var(--comments-bg)));
+        --comments-accent: var(--ruvelo-accent, #3d4eff);
+        --comments-on-accent: var(--ruvelo-on-accent, #ffffff);
+        --comments-subtle: color-mix(in srgb, var(--comments-ink) 3%, var(--comments-bg));
+        --comments-muted: color-mix(in srgb, var(--comments-ink) 6%, var(--comments-bg));
+        --comments-text-2: var(--ruvelo-muted, color-mix(in srgb, var(--comments-ink) 72%, var(--comments-bg)));
+        --comments-text-3: color-mix(in srgb, var(--comments-text-2) 75%, var(--comments-bg));
+        --comments-accent-2: var(--ruvelo-accent-2, var(--comments-accent));
+        --comments-accent-ink: color-mix(in srgb, var(--comments-accent) 80%, var(--comments-ink));
+        --comments-accent-soft: color-mix(in srgb, var(--comments-accent) 12%, var(--comments-bg));
+        --comments-danger: color-mix(in srgb, #e5384f 80%, var(--comments-ink));
+        --comments-danger-soft: color-mix(in srgb, #e5384f 14%, var(--comments-bg));
+        --comments-warning: color-mix(in srgb, #b26a00 80%, var(--comments-ink));
+        --comments-warning-soft: color-mix(in srgb, #ffa31a 16%, var(--comments-bg));
+        --comments-success: color-mix(in srgb, #1fa463 75%, var(--comments-ink));
+        --comments-radius: var(--ruvelo-radius, 8px);
+        --comments-radius-lg: calc(var(--comments-radius) * 1.6);
+        --comments-sans: var(--ruvelo-font, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+        --comments-mono: var(--ruvelo-mono, ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace);
+    }
+@else
     /* ruvelo/laravel-comments. Everything is scoped to .comments; override
-       any --comments-* variable on .comments to re-theme. */
+       any --comments-* variable on .comments to re-theme. The --ruvelo-*
+       variables, when your site sets them, give it your colours, font and
+       radius; the house values below are what it uses otherwise. */
     .comments {
-        --comments-bg: #ffffff;
-        --comments-subtle: #f8f8fc;
-        --comments-muted: #f0f0f7;
-        --comments-line: #e4e4ef;
-        --comments-ink: #16162a;
-        --comments-text-2: #4b4b63;
-        --comments-text-3: #74748b;
-        --comments-accent: #3d4eff;
-        --comments-accent-2: #a78bfa;
-        --comments-accent-ink: #2b38d6;
-        --comments-accent-soft: #eef0ff;
-        --comments-on-accent: #ffffff;
+        --comments-bg: var(--ruvelo-bg, #ffffff);
+        --comments-subtle: color-mix(in srgb, var(--ruvelo-ink, #f8f8fc) 3%, var(--ruvelo-bg, #f8f8fc));
+        --comments-muted: color-mix(in srgb, var(--ruvelo-ink, #f0f0f7) 6%, var(--ruvelo-bg, #f0f0f7));
+        --comments-line: var(--ruvelo-line, color-mix(in srgb, var(--ruvelo-ink, #e4e4ef) 12%, var(--ruvelo-bg, #e4e4ef)));
+        --comments-ink: var(--ruvelo-ink, #16162a);
+        --comments-text-2: var(--ruvelo-muted, color-mix(in srgb, var(--ruvelo-ink, #4b4b63) 72%, var(--ruvelo-bg, #4b4b63)));
+        --comments-text-3: color-mix(in srgb, var(--ruvelo-muted, color-mix(in srgb, var(--ruvelo-ink, #74748b) 72%, var(--ruvelo-bg, #74748b))) 75%, var(--ruvelo-bg, #74748b));
+        --comments-accent: var(--ruvelo-accent, #3d4eff);
+        --comments-accent-2: var(--ruvelo-accent-2, var(--ruvelo-accent, #a78bfa));
+        --comments-accent-ink: color-mix(in srgb, var(--ruvelo-accent, #2b38d6) 80%, var(--ruvelo-ink, #2b38d6));
+        --comments-accent-soft: color-mix(in srgb, var(--ruvelo-accent, #eef0ff) 12%, var(--ruvelo-bg, #eef0ff));
+        --comments-on-accent: var(--ruvelo-on-accent, #ffffff);
         --comments-danger: #e5384f;
         --comments-danger-soft: #fdecef;
         --comments-warning: #b26a00;
         --comments-warning-soft: #fff4e0;
         --comments-success: #167a4a;
-        --comments-radius: 8px;
-        --comments-radius-lg: 14px;
-        --comments-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-        --comments-mono: "Geist Mono", ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+        --comments-radius: var(--ruvelo-radius, 8px);
+        --comments-radius-lg: calc(var(--ruvelo-radius, 8.75px) * 1.6);
+        --comments-sans: var(--ruvelo-font, "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+        --comments-mono: var(--ruvelo-mono, "Geist Mono", ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace);
         color-scheme: light;
     }
     @media (prefers-color-scheme: dark) {
         .comments:not([data-theme=light]) {
-            --comments-bg: #11111c;
-            --comments-subtle: #171725;
-            --comments-muted: #1f1f30;
-            --comments-line: #2a2a3f;
-            --comments-ink: #f1f1f8;
-            --comments-text-2: #b6b6cc;
-            --comments-text-3: #8787a3;
-            --comments-accent: #8f9bff;
-            --comments-accent-2: #c4b5fd;
-            --comments-accent-ink: #b3bbff;
-            --comments-accent-soft: #1e2150;
-            --comments-on-accent: #0b0b1a;
+            --comments-bg: var(--ruvelo-bg, #11111c);
+            --comments-subtle: color-mix(in srgb, var(--ruvelo-ink, #171725) 3%, var(--ruvelo-bg, #171725));
+            --comments-muted: color-mix(in srgb, var(--ruvelo-ink, #1f1f30) 6%, var(--ruvelo-bg, #1f1f30));
+            --comments-line: var(--ruvelo-line, color-mix(in srgb, var(--ruvelo-ink, #2a2a3f) 12%, var(--ruvelo-bg, #2a2a3f)));
+            --comments-ink: var(--ruvelo-ink, #f1f1f8);
+            --comments-text-2: var(--ruvelo-muted, color-mix(in srgb, var(--ruvelo-ink, #b6b6cc) 72%, var(--ruvelo-bg, #b6b6cc)));
+            --comments-text-3: color-mix(in srgb, var(--ruvelo-muted, color-mix(in srgb, var(--ruvelo-ink, #8787a3) 72%, var(--ruvelo-bg, #8787a3))) 75%, var(--ruvelo-bg, #8787a3));
+            --comments-accent: var(--ruvelo-accent, #8f9bff);
+            --comments-accent-2: var(--ruvelo-accent-2, var(--ruvelo-accent, #c4b5fd));
+            --comments-accent-ink: color-mix(in srgb, var(--ruvelo-accent, #b3bbff) 80%, var(--ruvelo-ink, #b3bbff));
+            --comments-accent-soft: color-mix(in srgb, var(--ruvelo-accent, #1e2150) 12%, var(--ruvelo-bg, #1e2150));
+            --comments-on-accent: var(--ruvelo-on-accent, #0b0b1a);
             --comments-danger: #ff6b80;
             --comments-danger-soft: #331520;
             --comments-warning: #ffc266;
@@ -48,18 +76,18 @@
         }
     }
     .comments[data-theme=dark] {
-        --comments-bg: #11111c;
-        --comments-subtle: #171725;
-        --comments-muted: #1f1f30;
-        --comments-line: #2a2a3f;
-        --comments-ink: #f1f1f8;
-        --comments-text-2: #b6b6cc;
-        --comments-text-3: #8787a3;
-        --comments-accent: #8f9bff;
-        --comments-accent-2: #c4b5fd;
-        --comments-accent-ink: #b3bbff;
-        --comments-accent-soft: #1e2150;
-        --comments-on-accent: #0b0b1a;
+        --comments-bg: var(--ruvelo-bg, #11111c);
+        --comments-subtle: color-mix(in srgb, var(--ruvelo-ink, #171725) 3%, var(--ruvelo-bg, #171725));
+        --comments-muted: color-mix(in srgb, var(--ruvelo-ink, #1f1f30) 6%, var(--ruvelo-bg, #1f1f30));
+        --comments-line: var(--ruvelo-line, color-mix(in srgb, var(--ruvelo-ink, #2a2a3f) 12%, var(--ruvelo-bg, #2a2a3f)));
+        --comments-ink: var(--ruvelo-ink, #f1f1f8);
+        --comments-text-2: var(--ruvelo-muted, color-mix(in srgb, var(--ruvelo-ink, #b6b6cc) 72%, var(--ruvelo-bg, #b6b6cc)));
+        --comments-text-3: color-mix(in srgb, var(--ruvelo-muted, color-mix(in srgb, var(--ruvelo-ink, #8787a3) 72%, var(--ruvelo-bg, #8787a3))) 75%, var(--ruvelo-bg, #8787a3));
+        --comments-accent: var(--ruvelo-accent, #8f9bff);
+        --comments-accent-2: var(--ruvelo-accent-2, var(--ruvelo-accent, #c4b5fd));
+        --comments-accent-ink: color-mix(in srgb, var(--ruvelo-accent, #b3bbff) 80%, var(--ruvelo-ink, #b3bbff));
+        --comments-accent-soft: color-mix(in srgb, var(--ruvelo-accent, #1e2150) 12%, var(--ruvelo-bg, #1e2150));
+        --comments-on-accent: var(--ruvelo-on-accent, #0b0b1a);
         --comments-danger: #ff6b80;
         --comments-danger-soft: #331520;
         --comments-warning: #ffc266;
@@ -67,6 +95,7 @@
         --comments-success: #74d6a2;
         color-scheme: dark;
     }
+@endif
 
     .comments { color: var(--comments-ink); font: 15px/1.6 var(--comments-sans); -webkit-font-smoothing: antialiased; text-align: left; }
     .comments *, .comments *::before, .comments *::after { box-sizing: border-box; }
@@ -136,7 +165,7 @@
     .comments-chip--pending { background: var(--comments-warning-soft); color: var(--comments-warning); }
     .comments-body { margin: .25rem 0 0; }
     .comments-gone { margin: .1rem 0 0; color: var(--comments-text-3); font-style: italic; font-size: .875rem; }
-    .comments-comment.is-pending .comments-body { opacity: .8; }
+    .comments-comment--pending .comments-body { opacity: .8; }
 
     .comments-prose { font-size: .9375rem; line-height: 1.65; overflow-wrap: anywhere; color: var(--comments-ink); }
     .comments-prose > :first-child { margin-top: 0; }
@@ -198,7 +227,7 @@
     .comments-suggest .comments-avatar { width: 1.5rem; height: 1.5rem; font-size: .625rem; }
     .comments-suggest small { color: var(--comments-text-3); }
     @media (prefers-reduced-motion: no-preference) {
-        .comments-item.is-new > .comments-comment { animation: comments-in .5s ease-out; }
+        .comments-item--new > .comments-comment { animation: comments-in .5s ease-out; }
         @keyframes comments-in { from { background: var(--comments-accent-soft); } }
     }
 </style>
