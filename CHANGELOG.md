@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-28
+
+### Added
+
+- The thread takes your site's colours, font and radius from the `--ruvelo-*` CSS variables when you set them. Without them it looks as before.
+- The moderation page can sit inside your own layout, in your colours, with no views to publish: `COMMENTS_LAYOUT` and `COMMENTS_SECTION` (or the shared `RUVELO_LAYOUT` and `RUVELO_SECTION`) name your layout and its section, and `COMMENTS_HEAD_SECTION` a `<head>` section for its styles. A layout that fails to render falls back to the page's own. Without them nothing changes.
+
+### Changed
+
+- `layout` in the config is now an array (`view`, `section`, `head_section`). A `layout` you set to a view name, with `layout_section`, still works. A `moderation.blade.php` you published before keeps working as it was; to use the new settings with it, change its first line to `@extends('comments::layout')` and its section to `@section('content')`.
+- The last state classes without the `comments-` prefix are renamed (`is-pending`, `is-deleted`, `is-new` are now `comments-comment--pending`, `comments-comment--deleted`, `comments-item--new`), so your own styles for those names don't reach the thread. Published views keep working, minus the dimmed look of waiting comments until you rename the class in `partials/card.blade.php`.
+
 ## [1.3.0] - 2026-12-26
 
 Run `php artisan migrate` after updating: one new migration, which only changes something on MySQL and MariaDB.
@@ -86,7 +98,8 @@ First release.
 - `Comment::factory()` for tests in host apps.
 - Ruvelo house style UI: light and dark, scoped styles, themable through CSS variables.
 
-[Unreleased]: https://github.com/Ruvelo/laravel-comments/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/Ruvelo/laravel-comments/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/Ruvelo/laravel-comments/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/Ruvelo/laravel-comments/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Ruvelo/laravel-comments/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Ruvelo/laravel-comments/compare/v1.0.0...v1.1.0

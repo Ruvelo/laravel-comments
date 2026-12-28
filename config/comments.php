@@ -253,18 +253,24 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Moderation page layout
+    | Your layout
     |--------------------------------------------------------------------------
     |
-    | The moderation page uses the package's own layout. To put it inside
-    | your app's, name your layout view here; the page fills the section
-    | named `layout_section`.
+    | By default the moderation page is a page of its own. Name one of your
+    | layouts (e.g. `layouts.app`) and it sits inside that layout's
+    | `section`, under your header and above your footer. Its styles go in
+    | `head_section` if you name one, else at the top of the page. It takes
+    | your colours from the --ruvelo-* CSS variables, like the thread (see
+    | the README). The RUVELO_* settings are shared by every Ruvelo package
+    | with pages.
     |
     */
 
-    'layout' => null,
-
-    'layout_section' => 'content',
+    'layout' => [
+        'view' => env('COMMENTS_LAYOUT', env('RUVELO_LAYOUT')),
+        'section' => env('COMMENTS_SECTION', env('RUVELO_SECTION', 'content')),
+        'head_section' => env('COMMENTS_HEAD_SECTION', env('RUVELO_HEAD_SECTION')),
+    ],
 
     /*
     |--------------------------------------------------------------------------

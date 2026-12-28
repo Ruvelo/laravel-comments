@@ -346,21 +346,46 @@ You get a "Comments" page with Waiting, Spam, Approved and Deleted tabs (with co
 
 ## Making it look like your app
 
-The thread's styles are scoped to `.comments` and driven by CSS variables. Override any of them on `.comments` to re-theme:
+The thread sits in your own pages already. Give it your colours, once, in your own CSS:
 
 ```css
-.comments { --comments-accent: #0f766e; --comments-radius: 4px; --comments-sans: Inter, sans-serif; }
+:root {
+    --ruvelo-bg: var(--your-background);
+    --ruvelo-ink: var(--your-text);
+    --ruvelo-line: var(--your-borders);
+    --ruvelo-muted: var(--your-secondary-text);
+    --ruvelo-accent: var(--your-brand);
+    --ruvelo-on-accent: #fff;            /* text on the accent */
+    --ruvelo-font: var(--your-font);
+    --ruvelo-mono: var(--your-code-font);
+    --ruvelo-radius: 10px;
+}
 ```
 
-The thread follows the reader's light or dark setting. If your app is light-only, pin it: `<x-comments::thread :for="$post" data-theme="light" />` (or `dark`).
+Point them at your own variables and the thread follows your dark mode, whatever switches it. Every one is optional; the rest of the thread's shades are worked out from them. Without them the thread keeps its own look and follows the reader's light or dark setting; if your app is light-only, pin it: `<x-comments::thread :for="$post" data-theme="light" />` (or `dark`). To change a single thing, override any `--comments-*` variable on `.comments`:
 
-For deeper changes, publish the views:
+```css
+.comments { --comments-accent: #0f766e; --comments-radius: 4px; }
+```
+
+Two lines in `.env` put the moderation page inside your own layout, under your header and above your footer:
+
+```
+COMMENTS_LAYOUT=layouts.app
+COMMENTS_SECTION=content
+```
+
+`COMMENTS_LAYOUT` is your Blade layout and `COMMENTS_SECTION` the section it prints the page in (`content` by default, even if your pages already use that name). The page's styles are printed at the top of the page; set `COMMENTS_HEAD_SECTION=head` to put them in your layout's `<head>` section instead. The page title goes in your layout's `title` section. It takes the same `--ruvelo-*` colours. Its rules only apply inside `.ruvelo-comments` and carry no extra weight, so any rule of yours wins. If your layout fails to render, the page is shown on its own instead, so the queue still opens, and the error is reported.
+
+These settings are shared by every Ruvelo package with pages: `RUVELO_LAYOUT`, `RUVELO_SECTION` and `RUVELO_HEAD_SECTION` work for all of them, and the `COMMENTS_*` ones override them for comments alone. Nothing is copied into your app, so updates keep working.
+
+To change it beyond that, publish the views and edit them; you then keep them up to date yourself:
 
 ```
 php artisan vendor:publish --tag=comments-views
 ```
 
-They land in `resources/views/vendor/comments`: `components/thread.blade.php`, the `partials/` it's built from (one comment, the form, reactions, styles and script), and `moderation.blade.php`. To put the moderation page inside your app's chrome, set `layout` to your layout view; the page fills the `layout_section` section.
+They land in `resources/views/vendor/comments`: `components/thread.blade.php`, the `partials/` it's built from (one comment, the form, reactions, styles and script), and `moderation.blade.php`.
 
 The inline `<style>` and `<script>` tags carry your [CSP nonce](https://laravel.com/docs/vite#content-security-policy-csp-nonce) when you set one with `Vite::useCspNonce()`, so a strict Content Security Policy doesn't block them.
 
@@ -669,8 +694,9 @@ php artisan vendor:publish --tag=comments-config
 | `author_name_attribute` | `name` | Shown for authors that don't implement `CommentAuthor` |
 | `markdown.extensions` | `[]` | Extra CommonMark extensions |
 | `markdown.options` | `[]` | CommonMark options. `html_input` and `allow_unsafe_links` can't be loosened |
-| `layout` | `null` | Your layout view for the moderation page; `null` uses the package's |
-| `layout_section` | `content` | The section the moderation page fills in your layout |
+| `layout.view` | `null` (`COMMENTS_LAYOUT`, `RUVELO_LAYOUT`) | Your layout view for the moderation page; `null` uses the package's |
+| `layout.section` | `content` (`COMMENTS_SECTION`, `RUVELO_SECTION`) | The section the moderation page fills in your layout |
+| `layout.head_section` | `null` (`COMMENTS_HEAD_SECTION`, `RUVELO_HEAD_SECTION`) | A `<head>` section of your layout for the page's styles |
 | `table_prefix` | `ruvelo_` | Tables are `ruvelo_comments`, `ruvelo_comment_reactions` and `ruvelo_comment_mentions`, clear of any `comments` table your app already has |
 | `run_migrations` | `true` | Set to `false` if you publish and run the migrations yourself |
 | `prune.after_days` | `null` | Delete spam and rejected comments this old with `model:prune`; `null` keeps them |

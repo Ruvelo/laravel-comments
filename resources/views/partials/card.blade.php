@@ -3,14 +3,14 @@
     $isEditing = ($editing ?? null) === $comment->id && $ctx->canUpdate($comment);
 @endphp
 @if ($comment->trashed())
-    <article class="comments-comment is-deleted" data-comments-card>
+    <article class="comments-comment comments-comment--deleted" data-comments-card>
         <span class="comments-avatar comments-avatar--gone" aria-hidden="true">–</span>
         <div>
             <p class="comments-gone">{{ __('comments::comments.comment.deleted') }}</p>
         </div>
     </article>
 @else
-    <article class="comments-comment {{ $comment->isHeld() ? 'is-pending' : '' }}" data-comments-card
+    <article class="comments-comment {{ $comment->isHeld() ? 'comments-comment--pending' : '' }}" data-comments-card
              @if ($ctx->canUpdate($comment)) data-comments-source="{{ $comment->body }}" @endif>
         @include('comments::partials.avatar', ['url' => $comment->authorAvatarUrl(), 'initials' => $comment->authorInitials()])
         <div>
