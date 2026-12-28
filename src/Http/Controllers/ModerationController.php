@@ -54,6 +54,8 @@ class ModerationController extends Controller
 
         $data = ['status' => $status, 'statuses' => self::STATUSES, 'counts' => $counts, 'comments' => $comments];
 
+        self::keepPublishedViewWorking();
+
         if (! config('comments.layout.view') && ! is_string(config('comments.layout'))) {
             return response()->view('comments::moderation', $data);
         }
@@ -110,5 +112,21 @@ class ModerationController extends Controller
         }
 
         return back()->with('comments.status', __('comments::comments.messages.rejected'));
+    }
+
+    /**
+     * A moderation view published before `layout` became an array reads
+     * config('comments.layout') as a view name. For such a view, hand it
+     * that shape again, so it keeps working after an update.
+     */
+    private static function keepPublishedViewWorking(): void
+    {
+        $layout = config('comments.layout');
+        $published = resource_path('views/vendor/comments/moderation.blade.php');
+
+        if (is_array($layout) && is_file($published)
+            && str_contains((string) file_get_contents($published), "config('comments.layout')")) {
+            config(['comments.layout' => $layout['view'] ?? null, 'comments.layout_section' => $layout['section'] ?? 'content']);
+        }
     }
 }

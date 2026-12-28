@@ -69,6 +69,23 @@ final class YourLayoutTest extends TestCase
             ->assertSeeInOrder(["The site's header", 'ruvelo-comments--embedded', '<strong>approve</strong>', "The site's footer"], false);
     }
 
+    public function test_a_moderation_view_published_before_still_works(): void
+    {
+        $dir = resource_path('views/vendor/comments');
+        @mkdir($dir, 0777, true);
+        file_put_contents($dir.'/moderation.blade.php', "@extends(config('comments.layout') ?? 'comments::layout')\n@section(config('comments.layout_section', 'content'))<p>Old published queue</p>@endsection\n");
+        $this->app['view']->prependNamespace('comments', $dir); // as loadViewsFrom does when the folder exists at boot
+
+        try {
+            $this->actingAs($this->user('Mod'))->get('/comments/moderation')->assertOk()->assertSee('Old published queue');
+
+            config(['comments.layout' => ['view' => 'site', 'section' => 'content', 'head_section' => null]]);
+            $this->get('/comments/moderation')->assertOk()->assertSeeInOrder(["The site's header", 'Old published queue', "The site's footer"]);
+        } finally {
+            @unlink($dir.'/moderation.blade.php');
+        }
+    }
+
     public function test_the_shared_ruvelo_settings_work_and_comments_ones_win(): void
     {
         $this->assertSame('content', config('comments.layout.section'));
